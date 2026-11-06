@@ -23,8 +23,8 @@
   /* Палитры времени суток (фон-градиент низкой прозрачности + акцент). */
   /* Ночь и сумерки задают и собственный фон/текст: иначе в светлой теме Telegram
      сцена читалась бы как день. Контраст текста к фону — выше 7:1. */
-  html[data-scene="night"]  { --tg-bg: #0e1826; --tg-text: #e7edf7; --tg-hint: #93a3b8;
-                              --scene-g1: rgba(27,42,65,.55); --scene-g2: rgba(12,22,38,.85); --scene-accent: #c7d6ec; }
+  html[data-scene="night"]  { --tg-bg: #111f33; --tg-text: #e7edf7; --tg-hint: #98a9c0;
+                              --scene-g1: rgba(56,86,124,.55); --scene-g2: rgba(13,23,38,.92); --scene-accent: #c7d6ec; }
   html[data-scene="dawn"]   { --scene-g1: rgba(216,160,168,.32); --scene-g2: rgba(216,160,168,.08); --scene-accent: #e58f7d; }
   html[data-scene="day"]    { --scene-g1: rgba(185,215,234,.30); --scene-g2: rgba(185,215,234,.06); --scene-accent: #f2b93b; }
   html[data-scene="sunset"] { --scene-g1: rgba(217,142,106,.32); --scene-g2: rgba(139,107,158,.14); --scene-accent: #ef8a3a; }
@@ -52,7 +52,7 @@
     transition: color .5s ease, background-color .5s ease;
   }
 
-  #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 0.22; }
+  #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 1; }
   #haze { position: fixed; inset: 0; pointer-events: none; z-index: 0; background: rgba(128,128,128,.16); opacity: 0; transition: opacity .5s ease; }
   html[data-air="veryharmful"] #haze { opacity: 1; }
   main { position: relative; z-index: 1; max-width: 420px; margin: 0 auto; }
@@ -344,7 +344,7 @@
     $("status").textContent = "Открыто вне Telegram";
   }
   // Метка сборки: по ней видно, свежая ли версия открылась (кэш Telegram иначе не отличить).
-  const BUILD = "v6.11-23:05";
+  const BUILD = "v6.13-00:05";
   $("status").textContent += " · " + BUILD;
 
   // ---- пиксельные элементы в заголовке: луна / солнце ----
@@ -424,11 +424,11 @@
     const type = particleType();
     particles = [];
     let count = 0;
-    if (type === "stars") count = 40;
+    if (type === "stars") count = 100;
     else if (type === "cloudy") count = (timePhase === "night" || timePhase === "dusk") ? 3 : 7;
-    else if (type === "fog") count = 6;
+    else if (type === "fog") count = 7;
     else if (type === "storm") count = 24;
-    else if (type === "rain") count = 28;
+    else if (type === "rain") count = 34;
     else if (type === "snow") count = 30;
     for (let i = 0; i < count; i++) particles.push(spawn(true));
   }
@@ -436,15 +436,16 @@
   function spawn(anywhere) {
     const w = innerWidth, h = innerHeight, type = particleType();
     if (type === "cloudy" || type === "fog") {
-      return { x: Math.random() * w, y: anywhere ? Math.random() * h : -40,
-        s: type === "cloudy" ? 16 : 60, v: type === "fog" ? 0.12 : 0.15, drift: 0,
-        tw: Math.random() * Math.PI * 2, a: type === "fog" ? 0.10 : 0.20 };
+      const fog = type === "fog";
+      return { x: fog ? Math.random() * w : Math.random() * w, y: fog ? Math.random() * h : (anywhere ? Math.random() * h : -40),
+        s: fog ? 70 + Math.random() * 60 : 16, v: fog ? 0.10 + Math.random() * 0.08 : 0.15, drift: 0,
+        tw: Math.random() * Math.PI * 2, a: fog ? 0.26 : 0.20 };
     }
     if (type === "snow") return { x: Math.random() * w, y: anywhere ? Math.random() * h : -10,
       s: 3, v: 0.6 + Math.random() * 0.6, drift: Math.random() - 0.5, tw: Math.random() * Math.PI * 2, a: 1 };
     if (type === "rain" || type === "storm") return { x: Math.random() * w, y: anywhere ? Math.random() * h : -10,
       s: 2, v: (type === "storm" ? 9 : 6) + Math.random() * 4, drift: 0, tw: 0, a: 1 };
-    return { x: Math.random() * w, y: Math.random() * h, s: 1 + Math.random() * 2, v: 0, drift: 0,
+    return { x: Math.random() * w, y: Math.random() * h, s: 1.6 + Math.random() * 2.2, v: 0, drift: 0,
       tw: Math.random() * Math.PI * 2, a: 1 };
   }
 
@@ -456,6 +457,24 @@
     }
   }
 
+  // Цвет частиц приходит строкой rgb(…); альфу ставим на ходу.
+  function rgba(alpha) {
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(particleColor) || [];
+    return "rgba(" + (m[1] || 255) + "," + (m[2] || 255) + "," + (m[3] || 255) + "," + Math.max(0, Math.min(1, alpha)) + ")";
+  }
+
+  // Туман — мягкие пятна с прозрачными краями, а не прозрачные прямоугольники.
+  function drawFog(p) {
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.s);
+    g.addColorStop(0, rgba(p.a));
+    g.addColorStop(0.55, rgba(p.a * 0.45));
+    g.addColorStop(1, rgba(0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.s, p.s * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function draw() {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     const type = particleType();
@@ -464,16 +483,20 @@
       const p = particles[i];
       if (type === "stars") {
         p.tw += 0.03;
-        if (Math.sin(p.tw) > 0) ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
-      } else if (type === "cloudy") {
-        drawCloud(p.x, p.y);
-      } else if (type === "fog") {
-        ctx.globalAlpha = p.a;
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s * 3, p.s);
+        ctx.globalAlpha = 0.55 + ((Math.sin(p.tw) + 1) / 2) * 0.45;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
         ctx.globalAlpha = 1;
+      } else if (type === "cloudy") {
+        ctx.globalAlpha = 0.3;
+        drawCloud(p.x, p.y);
+        ctx.globalAlpha = 1;
+      } else if (type === "fog") {
+        drawFog(p);
       } else {
-        const h = (type === "rain" || type === "storm") ? p.s * 3 : p.s;
+        ctx.globalAlpha = 0.95;
+        const h = (type === "rain" || type === "storm") ? p.s * 4 : p.s;
         ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, h);
+        ctx.globalAlpha = 1;
       }
     }
     if (flashFrames > 0) {
@@ -501,7 +524,7 @@
         if (p.x > innerWidth + 60) { p.x = -60; p.y = Math.random() * innerHeight; }
       } else if (type === "fog") {
         p.x += p.v;
-        if (p.x > innerWidth + 120) { p.x = -120; p.y = Math.random() * innerHeight; }
+        if (p.x - p.s > innerWidth) { p.x = -p.s; p.y = Math.random() * innerHeight; }
       } else if (type === "rain" || type === "storm" || type === "snow") {
         p.y += p.v;
         p.x += p.drift * 0.5;
