@@ -21,11 +21,15 @@
   }
 
   /* Палитры времени суток (фон-градиент низкой прозрачности + акцент). */
-  html[data-scene="night"]  { --scene-g1: rgba(27,42,65,.32);    --scene-g2: rgba(27,42,65,.08);    --scene-accent: #c7d6ec; }
+  /* Ночь и сумерки задают и собственный фон/текст: иначе в светлой теме Telegram
+     сцена читалась бы как день. Контраст текста к фону — выше 7:1. */
+  html[data-scene="night"]  { --tg-bg: #0e1826; --tg-text: #e7edf7; --tg-hint: #93a3b8;
+                              --scene-g1: rgba(27,42,65,.55); --scene-g2: rgba(12,22,38,.85); --scene-accent: #c7d6ec; }
   html[data-scene="dawn"]   { --scene-g1: rgba(216,160,168,.32); --scene-g2: rgba(216,160,168,.08); --scene-accent: #e58f7d; }
   html[data-scene="day"]    { --scene-g1: rgba(185,215,234,.30); --scene-g2: rgba(185,215,234,.06); --scene-accent: #f2b93b; }
   html[data-scene="sunset"] { --scene-g1: rgba(217,142,106,.32); --scene-g2: rgba(139,107,158,.14); --scene-accent: #ef8a3a; }
-  html[data-scene="dusk"]   { --scene-g1: rgba(90,107,133,.32);  --scene-g2: rgba(90,107,133,.08);  --scene-accent: #c3cfe0; }
+  html[data-scene="dusk"]   { --tg-bg: #2b3547; --tg-text: #eaeef6; --tg-hint: #9aa8bd;
+                              --scene-g1: rgba(90,107,133,.45); --scene-g2: rgba(44,57,72,.85);  --scene-accent: #c3cfe0; }
 
   /* Акцент воздуха по шкале EPA; 201+ (пурпур) ставится JS через inline. */
   html[data-air="good"]        { --air-accent: #00e400; }
@@ -45,7 +49,7 @@
     color: var(--tg-text);
     font-size: 15px; line-height: 1.5;
     -webkit-text-size-adjust: 100%;
-    transition: color .5s ease;
+    transition: color .5s ease, background-color .5s ease;
   }
 
   #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 0.22; }
@@ -152,6 +156,20 @@
     document.documentElement.setAttribute("data-scene", phase);
     drawCelestial();
     syncFx();
+    syncChrome();
+  }
+  // Шапка Telegram и фон вокруг мини-аппа — под текущую сцену.
+  function toHex(c) {
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || "");
+    if (!m) return c || "#000000";
+    return "#" + [1, 2, 3].map(function (i) { return ("0" + (+m[i]).toString(16)).slice(-2); }).join("");
+  }
+  function syncChrome() {
+    const bg = toHex(getComputedStyle(document.body).backgroundColor);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && bg) meta.setAttribute("content", bg);
+    const wa = window.Telegram && window.Telegram.WebApp;
+    if (wa && bg) { try { wa.setHeaderColor(bg); wa.setBackgroundColor(bg); } catch (e) {} }
   }
   function applyWeather(kind) {
     document.documentElement.setAttribute("data-weather", kind);
@@ -290,8 +308,8 @@
         const aqi = c.us_aqi == null ? NaN : Math.round(c.us_aqi);
         const parts = [];
         if (!isNaN(aqi)) parts.push("AQI " + aqi + " (" + aqiLabel(aqi) + ")");
-        if (c.pm2_5 != null) parts.push("PM2.5 " + Math.round(c.pm2_5) + " мкг/м³");
-        if (c.pm10 != null) parts.push("PM10 " + Math.round(c.pm10) + " мкг/м³");
+        if (c.pm2_5 != null) parts.push("PM2.5 " + Math.round(c.pm2_5) + " мкг/\u2060м³");
+        if (c.pm10 != null) parts.push("PM10 " + Math.round(c.pm10) + " мкг/\u2060м³");
         $("air").textContent = parts.length ? "Воздух: " + parts.join(", ") : "Качество воздуха: нет данных";
         if (!forced) applyAir(isNaN(aqi) ? null : aqi);
       })
