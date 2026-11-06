@@ -7,44 +7,96 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>Погода в Алматы</title>
 <style>
-  #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 0.22; }
-  main { position: relative; z-index: 1; max-width: 420px; margin: 0 auto; }
+  /* База — тема Telegram; сцена кладётся поверх через CSS-переменные. */
+  :root {
+    --tg-bg: var(--tg-theme-bg-color, #ffffff);
+    --tg-text: var(--tg-theme-text-color, #000000);
+    --tg-hint: var(--tg-theme-hint-color, #888888);
+    --tg-button: var(--tg-theme-button-color, #2481cc);
+    --tg-button-text: var(--tg-theme-button-text-color, #ffffff);
+    --air-accent: var(--tg-hint);
+    --scene-g1: rgba(0,0,0,0);
+    --scene-g2: rgba(0,0,0,0);
+    --scene-accent: var(--tg-text);
+  }
+
+  /* Палитры времени суток (фон-градиент низкой прозрачности + акцент). */
+  html[data-scene="night"]  { --scene-g1: rgba(27,42,65,.32);    --scene-g2: rgba(27,42,65,.08);    --scene-accent: #c7d6ec; }
+  html[data-scene="dawn"]   { --scene-g1: rgba(216,160,168,.32); --scene-g2: rgba(216,160,168,.08); --scene-accent: #e58f7d; }
+  html[data-scene="day"]    { --scene-g1: rgba(185,215,234,.30); --scene-g2: rgba(185,215,234,.06); --scene-accent: #f2b93b; }
+  html[data-scene="sunset"] { --scene-g1: rgba(217,142,106,.32); --scene-g2: rgba(139,107,158,.14); --scene-accent: #ef8a3a; }
+  html[data-scene="dusk"]   { --scene-g1: rgba(90,107,133,.32);  --scene-g2: rgba(90,107,133,.08);  --scene-accent: #c3cfe0; }
+
+  /* Акцент воздуха по шкале EPA; 201+ (пурпур) ставится JS через inline. */
+  html[data-air="good"]        { --air-accent: #00e400; }
+  html[data-air="moderate"]    { --air-accent: #ffff00; }
+  html[data-air="harmful"]     { --air-accent: #ff7e00; }
+  html[data-air="veryharmful"] { --air-accent: #ff0000; }
+
   * { box-sizing: border-box; image-rendering: pixelated; }
   html, body { min-height: 100dvh; }
+
   body {
     font-family: "Courier New", ui-monospace, monospace;
     margin: 0;
     padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
-    background: var(--tg-theme-bg-color, #fff);
-    color: var(--tg-theme-text-color, #000);
+    background-color: var(--tg-bg);
+    background-image: linear-gradient(180deg, var(--scene-g1), var(--scene-g2));
+    color: var(--tg-text);
     font-size: 15px; line-height: 1.5;
     -webkit-text-size-adjust: 100%;
+    transition: color .5s ease;
   }
+
+  #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 0.22; }
+  #haze { position: fixed; inset: 0; pointer-events: none; z-index: 0; background: rgba(128,128,128,.16); opacity: 0; transition: opacity .5s ease; }
+  html[data-air="veryharmful"] #haze { opacity: 1; }
+  main { position: relative; z-index: 1; max-width: 420px; margin: 0 auto; }
+
+  main::before {
+    content: ""; display: block; width: 64px; height: 6px; margin: 0 0 14px;
+    background: var(--scene-accent);
+    box-shadow: 4px 4px 0 var(--tg-text);
+    transition: background .5s ease;
+  }
+
   h3 {
     font-size: 18px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: 1px;
-    border-bottom: 2px solid var(--tg-theme-text-color, #000); padding-bottom: 6px;
+    border-bottom: 2px solid var(--tg-text); padding-bottom: 6px;
   }
-  p { margin: 8px 0; padding: 8px 10px; border: 2px solid var(--tg-theme-hint-color, #888); }
-  #weather { font-size: 18px; font-weight: bold; border-color: var(--tg-theme-text-color, #000); }
+  #celestial { vertical-align: -3px; margin-right: 8px; }
+  p { margin: 8px 0; padding: 8px 10px; border: 2px solid var(--tg-hint); }
+  #weather { font-size: 18px; font-weight: bold; border-color: var(--tg-text); }
+  #air { border-color: var(--air-accent); border-left-width: 6px; transition: border-color .5s ease; }
   #outfit { border-style: dashed; }
   .muted { font-size: 12px; border: none; padding: 0; opacity: .7; }
   button {
     font-family: inherit; text-transform: uppercase; letter-spacing: 1px;
-    background: var(--tg-theme-button-color, #2481cc);
-    color: var(--tg-theme-button-text-color, #fff);
-    border: 2px solid var(--tg-theme-text-color, #000);
+    background: var(--tg-button);
+    color: var(--tg-button-text);
+    border: 2px solid var(--tg-text);
     border-radius: 0; padding: 12px 16px; font-size: 14px; width: 100%;
-    box-shadow: 4px 4px 0 var(--tg-theme-text-color, #000);
+    box-shadow: 4px 4px 0 var(--tg-text);
     margin-top: 12px; cursor: pointer;
   }
-  button:active, button[disabled] { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--tg-theme-text-color, #000); }
+  button:active, button[disabled] { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--tg-text); }
   button[disabled] { opacity: .7; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+  @media (prefers-contrast: more) {
+    body { background-image: none; }
+    #haze { display: none; }
+    main::before { box-shadow: none; }
+  }
 </style>
 </head>
 <body>
 <canvas id="fx"></canvas>
+<div id="haze"></div>
 <main>
-  <h3>Погода в Алматы</h3>
+  <h3><canvas id="celestial" aria-hidden="true"></canvas> Погода в Алматы</h3>
   <p id="weather">Загрузка погоды…</p>
   <p id="air">Загрузка качества воздуха…</p>
   <p id="outfit">—</p>
@@ -72,6 +124,104 @@
   const RAIN = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99];
 
   const $ = (id) => document.getElementById(id);
+
+  // ---- ?scene=… : принудительный просмотр сочетаний без ожидания API ----
+  const TIMES = ["night", "dawn", "day", "sunset", "dusk"];
+  const WEATHERS = { clear: "clear", cloudy: "cloudy", clouds: "cloudy", cloud: "cloudy",
+    rain: "rain", snow: "snow", fog: "fog", storm: "storm", thunder: "storm", thunderstorm: "storm" };
+  const AIRS = { good: "good", moderate: "moderate", bad: "harmful", harmful: "harmful",
+    very: "veryharmful", verybad: "veryharmful", veryharmful: "veryharmful" };
+  const FORCED_AIR = { good: 25, moderate: 75, harmful: 125, veryharmful: 180 };
+
+  function parseScene(q) {
+    const m = /[?&]scene=([^&]+)/.exec(q || "");
+    if (!m) return null;
+    const tokens = decodeURIComponent(m[1]).toLowerCase().split(/[-_+ ]+/).filter(Boolean);
+    const out = { time: null, weather: "clear", air: null };
+    tokens.forEach(function (tk) {
+      if (TIMES.indexOf(tk) >= 0) out.time = tk;
+      else if (WEATHERS[tk]) out.weather = WEATHERS[tk];
+      else if (AIRS[tk]) out.air = AIRS[tk];
+    });
+    return out.time ? out : null;
+  }
+  const forced = parseScene(location.search);
+
+  // ---- применение осей сцены ----
+  function applyTime(phase) {
+    document.documentElement.setAttribute("data-scene", phase);
+    drawCelestial();
+    syncFx();
+  }
+  function applyWeather(kind) {
+    document.documentElement.setAttribute("data-weather", kind);
+    syncFx();
+  }
+  function epaColor(aqi) {
+    if (aqi <= 50) return "#00e400";
+    if (aqi <= 100) return "#ffff00";
+    if (aqi <= 150) return "#ff7e00";
+    if (aqi <= 200) return "#ff0000";
+    return "#8f3f97";
+  }
+  function airCategory(aqi) {
+    if (aqi <= 50) return "good";
+    if (aqi <= 100) return "moderate";
+    if (aqi <= 150) return "harmful";
+    return "veryharmful";
+  }
+  function applyAir(aqi) {
+    if (aqi == null || isNaN(aqi)) {
+      document.documentElement.removeAttribute("data-air");
+      document.documentElement.style.removeProperty("--air-accent");
+    } else {
+      document.documentElement.setAttribute("data-air", airCategory(aqi));
+      document.documentElement.style.setProperty("--air-accent", epaColor(aqi));
+    }
+  }
+
+  // ---- фаза времени суток по реальному восходу/закату ----
+  let sunTimes = null;
+  function minOfDay(iso) {
+    const t = iso && String(iso).match(/T(\d{2}):(\d{2})/);
+    return t ? (+t[1]) * 60 + (+t[2]) : null;
+  }
+  function nowMin() {
+    const p = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false })
+      .formatToParts(new Date());
+    const get = (t) => +p.find((x) => x.type === t).value;
+    return get("hour") * 60 + get("minute");
+  }
+  function phaseAt(rise, set, m) {
+    if (rise != null && set != null) {
+      if (m >= rise - 45 && m <= rise + 45) return "dawn";
+      if (m > rise + 45 && m < set - 45) return "day";
+      if (m >= set - 45 && m <= set + 45) return "sunset";
+      if (m > set + 45 && m <= set + 90) return "dusk";
+      return "night";
+    }
+    // Фолбэк по часам (6/10/18/21), если sunrise/sunset не пришли.
+    const h = m / 60;
+    if (h < 6) return "night";
+    if (h < 10) return "dawn";
+    if (h < 18) return "day";
+    if (h < 21) return "sunset";
+    return "night";
+  }
+  function currentPhase() {
+    const m = nowMin();
+    if (sunTimes && sunTimes.rise != null && sunTimes.set != null) return phaseAt(sunTimes.rise, sunTimes.set, m);
+    return phaseAt(null, null, m);
+  }
+
+  function weatherKind(code) {
+    if (code >= 71 && code <= 77 || code === 85 || code === 86) return "snow";
+    if (code === 95 || code === 96 || code === 99) return "storm";
+    if (code === 45 || code === 48) return "fog";
+    if (RAIN.indexOf(code) >= 0) return "rain";
+    if (code === 2 || code === 3) return "cloudy";
+    return "clear";
+  }
 
   function withTimeout(url, ms) {
     const c = new AbortController();
@@ -106,7 +256,7 @@
     $("weather").textContent = "Загрузка погоды…";
     const url = "https://api.open-meteo.com/v1/forecast?latitude=" + LAT + "&longitude=" + LON +
       "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,precipitation" +
-      "&wind_speed_unit=ms&timezone=" + encodeURIComponent(TZ);
+      "&daily=sunrise,sunset&wind_speed_unit=ms&timezone=" + encodeURIComponent(TZ);
     return withTimeout(url, 8000)
       .then((r) => { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
       .then((d) => {
@@ -117,7 +267,13 @@
         $("weather").textContent = t + "°C, " + (WMO[c.weather_code] || "погода") +
           ", ветер " + wind.toFixed(1) + " м/с · ощущается как " + feels + "°";
         $("outfit").textContent = outfitAdvice(feels, wind, c.weather_code);
-        setFx(c.weather_code);
+        if (d.daily && d.daily.sunrise && d.daily.sunset) {
+          sunTimes = { rise: minOfDay(d.daily.sunrise[0]), set: minOfDay(d.daily.sunset[0]) };
+        }
+        if (!forced) {
+          applyWeather(weatherKind(c.weather_code));
+          applyTime(currentPhase());
+        }
         return c;
       })
       .catch(() => { $("weather").textContent = "Не удалось загрузить погоду"; return null; });
@@ -137,8 +293,12 @@
         if (c.pm2_5 != null) parts.push("PM2.5 " + Math.round(c.pm2_5) + " мкг/м³");
         if (c.pm10 != null) parts.push("PM10 " + Math.round(c.pm10) + " мкг/м³");
         $("air").textContent = parts.length ? "Воздух: " + parts.join(", ") : "Качество воздуха: нет данных";
+        if (!forced) applyAir(isNaN(aqi) ? null : aqi);
       })
-      .catch(() => { $("air").textContent = "Качество воздуха недоступно (погода выше между тем актуальна)"; });
+      .catch(() => {
+        $("air").textContent = "Качество воздуха недоступно (погода выше между тем актуальна)";
+        if (!forced) applyAir(null);
+      });
   }
 
   function refreshAll() {
@@ -161,16 +321,57 @@
     try { tg.ready(); tg.expand(); } catch (e) {}
     const name = tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
     $("status").textContent = "Тема: " + tg.colorScheme + " · пользователь: " + (name || "неизвестно");
+    if (tg.onEvent) tg.onEvent("themeChanged", function () { cacheParticleColor(); if (reduceMotion) draw(); });
   } else {
     $("status").textContent = "Открыто вне Telegram";
   }
 
-  refreshAll();
+  // ---- пиксельные элементы в заголовке: луна / солнце ----
+  const cels = $("celestial"), cctx = cels.getContext("2d");
+  const SUN = [
+    "....X....",
+    "...XXX...",
+    ".XXXXXXX.",
+    ".XXXXXXX.",
+    "XXXXXXXXX",
+    ".XXXXXXX.",
+    ".XXXXXXX.",
+    "...XXX...",
+    "....X...."
+  ];
+  const MOON = [
+    ".XXXX.",
+    "XXXXXX",
+    "XXXXXX",
+    "XXXXXX",
+    "XXXXXX",
+    ".XXXX."
+  ];
+  function drawCelestial() {
+    const phase = document.documentElement.getAttribute("data-scene") || "day";
+    const isMoon = phase === "night" || phase === "dusk";
+    const grid = isMoon ? MOON : SUN;
+    const px = isMoon ? 3 : 2;
+    cels.width = grid[0].length * px;
+    cels.height = grid.length * px;
+    cctx.imageSmoothingEnabled = false;
+    cctx.clearRect(0, 0, cels.width, cels.height);
+    const ac = (getComputedStyle(document.documentElement).getPropertyValue("--scene-accent") || "").trim();
+    cctx.fillStyle = ac || "#000";
+    for (let y = 0; y < grid.length; y++) {
+      for (let x = 0; x < grid[y].length; x++) {
+        if (grid[y].charAt(x) === "X") cctx.fillRect(x * px, y * px, px, px);
+      }
+    }
+  }
 
-  // Фон: тихие пиксельные погодные элементы
+  // ---- фон: пиксельные частицы (цвет кешируется, не читается каждый кадр) ----
   const canvas = $("fx"), ctx = canvas.getContext("2d");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let particles = [], kind = "stars";
+  let particles = [];
+  let kind = "clear", timePhase = "day";
+  let particleColor = "#000";
+  let flashFrames = 0, lastFlash = 0;
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -181,64 +382,137 @@
   addEventListener("resize", resize);
   resize();
 
-  function spawn(anywhere) {
-    const w = innerWidth, h = innerHeight;
-    const size = kind === "clouds" ? 16 : 3;
-    return {
-      x: Math.random() * w,
-      y: anywhere ? Math.random() * h : -10,
-      s: size,
-      v: kind === "rain" ? 6 + Math.random() * 4 : kind === "snow" ? 0.6 + Math.random() * 0.6 : kind === "clouds" ? 0.15 : 0.02,
-      drift: kind === "snow" ? Math.random() - 0.5 : 0,
-      tw: Math.random() * Math.PI * 2
-    };
+  function cacheParticleColor() {
+    particleColor = getComputedStyle(document.body).color || "#000";
   }
 
-  function setFx(code) {
-    if (code >= 71 && code <= 77 || code === 85 || code === 86) kind = "snow";
-    else if (RAIN.indexOf(code) >= 0) kind = "rain";
-    else if (code >= 2) kind = "clouds";
-    else kind = "stars";
-    particles = [];
-    const count = kind === "clouds" ? 6 : 28;
-    for (let i = 0; i < count; i++) particles.push(spawn(true));
+  function particleType() {
+    if (kind === "clear") return (timePhase === "night" || timePhase === "dusk") ? "stars" : "none";
+    return kind;
+  }
+
+  function syncFx() {
+    kind = document.documentElement.getAttribute("data-weather") || "clear";
+    timePhase = document.documentElement.getAttribute("data-scene") || "day";
+    cacheParticleColor();
+    buildParticles();
     if (reduceMotion) draw();
   }
 
-  function drawPixel(x, y, size) { ctx.fillRect(Math.round(x), Math.round(y), size, size); }
+  function buildParticles() {
+    const type = particleType();
+    particles = [];
+    let count = 0;
+    if (type === "stars") count = 40;
+    else if (type === "cloudy") count = (timePhase === "night" || timePhase === "dusk") ? 3 : 7;
+    else if (type === "fog") count = 6;
+    else if (type === "storm") count = 24;
+    else if (type === "rain") count = 28;
+    else if (type === "snow") count = 30;
+    for (let i = 0; i < count; i++) particles.push(spawn(true));
+  }
+
+  function spawn(anywhere) {
+    const w = innerWidth, h = innerHeight, type = particleType();
+    if (type === "cloudy" || type === "fog") {
+      return { x: Math.random() * w, y: anywhere ? Math.random() * h : -40,
+        s: type === "cloudy" ? 16 : 60, v: type === "fog" ? 0.12 : 0.15, drift: 0,
+        tw: Math.random() * Math.PI * 2, a: type === "fog" ? 0.10 : 0.20 };
+    }
+    if (type === "snow") return { x: Math.random() * w, y: anywhere ? Math.random() * h : -10,
+      s: 3, v: 0.6 + Math.random() * 0.6, drift: Math.random() - 0.5, tw: Math.random() * Math.PI * 2, a: 1 };
+    if (type === "rain" || type === "storm") return { x: Math.random() * w, y: anywhere ? Math.random() * h : -10,
+      s: 2, v: (type === "storm" ? 9 : 6) + Math.random() * 4, drift: 0, tw: 0, a: 1 };
+    return { x: Math.random() * w, y: Math.random() * h, s: 1 + Math.random() * 2, v: 0, drift: 0,
+      tw: Math.random() * Math.PI * 2, a: 1 };
+  }
+
   function drawCloud(x, y) {
     const blocks = [[1,0],[2,0],[0,1],[1,1],[2,1],[3,1],[4,1],[1,2],[2,2],[3,2],[4,2],[5,2]];
-    for (let i = 0; i < blocks.length; i++) drawPixel(x + blocks[i][0] * 4, y + blocks[i][1] * 4, 4);
+    ctx.fillStyle = particleColor;
+    for (let i = 0; i < blocks.length; i++) {
+      ctx.fillRect(Math.round(x + blocks[i][0] * 4), Math.round(y + blocks[i][1] * 4), 4, 4);
+    }
   }
 
   function draw() {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    ctx.fillStyle = getComputedStyle(document.body).color;
+    const type = particleType();
+    ctx.fillStyle = particleColor;
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
-      if (kind === "stars") {
+      if (type === "stars") {
         p.tw += 0.03;
-        if (Math.sin(p.tw) > 0) drawPixel(p.x, p.y, p.s);
-      } else if (kind === "clouds") drawCloud(p.x, p.y);
-      else drawPixel(p.x, p.y, p.s);
+        if (Math.sin(p.tw) > 0) ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+      } else if (type === "cloudy") {
+        drawCloud(p.x, p.y);
+      } else if (type === "fog") {
+        ctx.globalAlpha = p.a;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s * 3, p.s);
+        ctx.globalAlpha = 1;
+      } else {
+        const h = (type === "rain" || type === "storm") ? p.s * 3 : p.s;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, h);
+      }
+    }
+    if (flashFrames > 0) {
+      ctx.fillStyle = "rgba(255,255,235,0.55)";
+      ctx.fillRect(0, 0, innerWidth, innerHeight);
+      flashFrames--;
+    }
+  }
+
+  function maybeFlash() {
+    const now = performance.now();
+    if (now - lastFlash > 6000 + Math.random() * 4000) {
+      lastFlash = now;
+      flashFrames = 2;
     }
   }
 
   function tick() {
     draw();
+    const type = particleType();
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
-      p.y += p.v;
-      p.x += p.drift * 0.5;
-      if (kind === "clouds") p.x += p.v;
-      if (p.y > innerHeight + 20) Object.assign(p, spawn(false));
-      if (p.x > innerWidth + 40) p.x = -40;
+      if (type === "cloudy") {
+        p.x += p.v;
+        if (p.x > innerWidth + 60) { p.x = -60; p.y = Math.random() * innerHeight; }
+      } else if (type === "fog") {
+        p.x += p.v;
+        if (p.x > innerWidth + 120) { p.x = -120; p.y = Math.random() * innerHeight; }
+      } else if (type === "rain" || type === "storm" || type === "snow") {
+        p.y += p.v;
+        p.x += p.drift * 0.5;
+        if (p.y > innerHeight + 20) Object.assign(p, spawn(false));
+        if (p.x > innerWidth + 40) p.x = -40;
+      }
     }
+    if (type === "storm") maybeFlash();
     requestAnimationFrame(tick);
   }
 
-  setFx(0);
-  if (!reduceMotion) tick();
+  // ---- старт сцены ----
+  if (forced) {
+    applyTime(forced.time);
+    applyWeather(forced.weather);
+    if (forced.air) applyAir(FORCED_AIR[forced.air]);
+  } else {
+    applyTime(currentPhase());
+    applyWeather("clear");
+  }
+
+  // Пересчёт фазы раз в минуту.
+  setInterval(function () { if (!forced) applyTime(currentPhase()); }, 60000);
+
+  // Кеш цвета частиц обновляется при смене темы (Telegram правит style у <html>).
+  new MutationObserver(function () { cacheParticleColor(); if (reduceMotion) draw(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+
+  if (!reduceMotion) requestAnimationFrame(tick);
+  else draw();
+
+  refreshAll();
 })();
 </script>
 </body>
