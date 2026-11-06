@@ -343,6 +343,9 @@
   } else {
     $("status").textContent = "Открыто вне Telegram";
   }
+  // Метка сборки: по ней видно, свежая ли версия открылась (кэш Telegram иначе не отличить).
+  const BUILD = "v6.11-23:05";
+  $("status").textContent += " · " + BUILD;
 
   // ---- пиксельные элементы в заголовке: луна / солнце ----
   const cels = $("celestial"), cctx = cels.getContext("2d");
