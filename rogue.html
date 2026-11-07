@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>Мини-рогалик</title>
+<style>
+  :root { --ink: #1a1a1a; --paper: #e8dcc0; }
+  * { box-sizing: border-box; image-rendering: pixelated; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Courier New", ui-monospace, monospace;
+    margin: 0; padding: 12px 12px 18px;
+    background: var(--tg-theme-bg-color, #14161c);
+    color: var(--tg-theme-text-color, #e8e8e8);
+    font-size: 15px; line-height: 1.45; text-align: center;
+    user-select: none;
+  }
+  h3 {
+    font-size: 17px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 2px;
+    border-bottom: 2px solid var(--tg-theme-text-color, #e8e8e8);
+    padding-bottom: 6px; text-align: left;
+  }
+  .screen { display: none; }
+  .screen.on { display: block; }
+  .sub { font-size: 12px; opacity: 0.65; margin: 0 0 12px; text-align: left; letter-spacing: 1px; }
+
+  /* ── выбор героя ── */
+  .cards { display: grid; gap: 10px; }
+  .card {
+    display: flex; align-items: center; gap: 12px; text-align: left;
+    border: 2px solid var(--tg-theme-text-color, #e8e8e8);
+    background: transparent; color: inherit; font-family: inherit;
+    padding: 8px 10px; cursor: pointer; width: 100%;
+    box-shadow: 4px 4px 0 var(--tg-theme-text-color, #e8e8e8);
+    transition: transform .05s linear;
+  }
+  .card:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--tg-theme-text-color, #e8e8e8); }
+  .card canvas { width: 48px; height: 48px; flex: 0 0 48px; }
+  .card b { display: block; text-transform: uppercase; letter-spacing: 1px; font-size: 14px; }
+  .card i { display: block; font-style: normal; font-size: 11px; opacity: .7; margin-top: 3px; letter-spacing: .5px; }
+
+  /* ── игра ── */
+  .hud {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
+    margin: 0 0 6px; opacity: .8;
+  }
+  #stage { border: 2px solid var(--tg-theme-text-color, #e8e8e8); box-shadow: 4px 4px 0 var(--tg-theme-text-color, #e8e8e8); background: #0b0d12; }
+  #game { display: block; width: 100%; height: auto; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+  .pad button {
+    font-family: inherit; font-size: 18px; padding: 12px 0; cursor: pointer;
+    background: var(--tg-theme-button-color, #2f6b35);
+    color: var(--tg-theme-button-text-color, #fff);
+    border: 2px solid var(--tg-theme-text-color, #e8e8e8); border-radius: 0;
+    box-shadow: 3px 3px 0 var(--tg-theme-text-color, #e8e8e8);
+  }
+  .pad button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--tg-theme-text-color, #e8e8e8); }
+  .pad .void { visibility: hidden; }
+  .btns { display: grid; gap: 8px; margin-top: 12px; }
+  .ghost {
+    font-family: inherit; text-transform: uppercase; letter-spacing: 1px; font-size: 12px;
+    background: transparent; color: var(--tg-theme-text-color, #e8e8e8);
+    border: 2px solid var(--tg-theme-text-color, #e8e8e8); border-radius: 0;
+    padding: 10px; cursor: pointer; box-shadow: 3px 3px 0 var(--tg-theme-text-color, #e8e8e8);
+  }
+  .ghost:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--tg-theme-text-color, #e8e8e8); }
+</style>
+</head>
+<body>
+  <h3>Мини-рогалик</h3>
+
+  <section id="screen-select" class="screen on">
+    <p class="sub">Выбери героя</p>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="screen-game" class="screen">
+    <div class="hud"><span id="hud-loc">Зелёная пустошь</span><span id="hud-steps">шагов 0</span></div>
+    <div id="stage"><canvas id="game" width="240" height="176"></canvas></div>
+    <div class="pad">
+      <span class="void"></span><button data-dir="up" aria-label="вверх">▲</button><span class="void"></span>
+      <button data-dir="left" aria-label="влево">◀</button>
+      <span class="void"></span>
+      <button data-dir="right" aria-label="вправо">▶</button>
+      <span class="void"></span><button data-dir="down" aria-label="вниз">▼</button><span class="void"></span>
+    </div>
+    <div class="btns">
+      <button class="ghost" id="reroll">Сменить героя</button>
+      <button class="ghost" id="back">Назад к погоде</button>
+    </div>
+  </section>
+
+<script>
+(function () {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+
+  var TILE = 16, VW = 15, VH = 11, MW = 32, MH = 24;
+
+  var HEROES = [
+    { id: 'warrior', name: 'Воин', tag: 'сила 5 · ловкость 3 · магия 1',
+      pal: { main: '#8c98a6', light: '#c3cdd8', dark: '#3c4652', accent: '#e0a33c', skin: '#e8b98a', gear: '#c3cdd8' } },
+    { id: 'mage', name: 'Маг', tag: 'сила 2 · ловкость 3 · магия 5',
+      pal: { main: '#6b4fa8', light: '#8f74cf', dark: '#3b2a63', accent: '#7ad0f0', skin: '#e8b98a', gear: '#3b2a63' } },
+    { id: 'rogue', name: 'Плут', tag: 'сила 3 · ловкость 5 · магия 2',
+      pal: { main: '#3f7a4a', light: '#5b9a63', dark: '#24402c', accent: '#c8d4dc', skin: '#e8b98a', gear: '#24402c' } }
+  ];
+
+  // ── пиксельные примитивы ──
+  function R(ctx, x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w, h); }
+
+  function drawHero(ctx, hero, ox, oy) {
+    var p = hero.pal;
+    R(ctx, ox + 4, oy + 15, 8, 1, 'rgba(0,0,0,0.30)');
+    // ноги
+    R(ctx, ox + 5, oy + 12, 2, 3, p.dark);
+    R(ctx, ox + 9, oy + 12, 2, 3, p.dark);
+    // корпус
+    R(ctx, ox + 4, oy + 7, 8, 5, p.main);
+    R(ctx, ox + 4, oy + 7, 8, 1, p.light);
+    R(ctx, ox + 4, oy + 11, 8, 1, p.accent);
+    // руки
+    R(ctx, ox + 3, oy + 7, 1, 4, p.main);
+    R(ctx, ox + 12, oy + 7, 1, 4, p.main);
+    R(ctx, ox + 3, oy + 11, 1, 1, p.skin);
+    R(ctx, ox + 12, oy + 11, 1, 1, p.skin);
+    // голова
+    R(ctx, ox + 5, oy + 2, 7, 5, p.skin);
+
+    if (hero.id === 'warrior') {
+      R(ctx, ox + 4, oy + 1, 9, 2, p.gear);
+      R(ctx, ox + 7, oy, 3, 1, p.accent);
+      R(ctx, ox + 4, oy + 3, 1, 3, p.gear);
+      R(ctx, ox + 12, oy + 3, 1, 3, p.gear);
+      R(ctx, ox + 13, oy + 3, 1, 7, p.gear);
+      R(ctx, ox + 12, oy + 10, 3, 1, p.accent);
+      R(ctx, ox + 13, oy + 11, 1, 1, p.dark);
+    } else if (hero.id === 'mage') {
+      R(ctx, ox + 3, oy + 2, 11, 1, p.main);
+      R(ctx, ox + 5, oy, 7, 1, p.main);
+      R(ctx, ox + 6, oy + 1, 5, 1, p.light);
+      R(ctx, ox + 2, oy + 2, 1, 11, '#6b4a2a');
+      R(ctx, ox + 1, oy, 2, 2, p.accent);
+    } else {
+      R(ctx, ox + 4, oy + 1, 9, 3, p.main);
+      R(ctx, ox + 6, oy + 3, 5, 2, p.skin);
+      R(ctx, ox + 12, oy + 9, 1, 4, p.accent);
+      R(ctx, ox + 11, oy + 8, 3, 1, p.dark);
+    }
+
+    // глаза
+    R(ctx, ox + 6, oy + 4, 1, 1, '#20242c');
+    R(ctx, ox + 10, oy + 4, 1, 1, '#20242c');
+  }
+
+  function drawPreview(canvas, hero) {
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, 16, 16);
+    drawHero(ctx, hero, 0, 0);
+  }
+
+  // ── карта ──
+  var GRASS = 0, TREE = 1, ROCK = 2, WATER = 3, SAND = 4, DIRT = 5, FIRE = 6, MOSS = 7;
+  var BLOCK = {}; BLOCK[TREE] = 1; BLOCK[ROCK] = 1; BLOCK[WATER] = 1; BLOCK[FIRE] = 1;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function hash2(x, y) { var h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return (h ^ (h >> 16)) >>> 0; }
+
+  function makeMap() {
+    var rnd = mulberry32(20261107);
+    var m = [], x, y, i;
+    for (y = 0; y < MH; y++) { m[y] = []; for (x = 0; x < MW; x++) m[y][x] = GRASS; }
+
+    // мох пятнами
+    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) if (rnd() < 0.18) m[y][x] = MOSS;
+
+    // пруд
+    var px = 6 + Math.floor(rnd() * 4), py = 14 + Math.floor(rnd() * 5), rr = 4;
+    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
+      var dx = (x - px) / (rr + 1), dy = (y - py) / (rr - 1), d = dx * dx + dy * dy;
+      if (d <= 1) m[y][x] = WATER; else if (d <= 1.9) m[y][x] = SAND;
+    }
+
+    // тропа
+    var ty = 12;
+    for (x = 0; x < MW; x++) {
+      ty += (rnd() < 0.35) ? (rnd() < 0.5 ? -1 : 1) : 0;
+      if (ty < 4) ty = 4; if (ty > MH - 5) ty = MH - 5;
+      for (i = 0; i < 2; i++) {
+        var yy = ty + i;
+        if (yy > 0 && yy < MH - 1 && m[yy][x] !== WATER) m[yy][x] = DIRT;
+      }
+    }
+
+    // лес кустами
+    for (i = 0; i < 6; i++) {
+      var cx = 2 + Math.floor(rnd() * (MW - 4)), cy = 2 + Math.floor(rnd() * (MH - 4)), cr = 2 + Math.floor(rnd() * 2);
+      for (y = cy - cr; y <= cy + cr; y++) for (x = cx - cr; x <= cx + cr; x++) {
+        if (x < 1 || y < 1 || x >= MW - 1 || y >= MH - 1) continue;
+        if (m[y][x] === WATER || m[y][x] === SAND || m[y][x] === DIRT) continue;
+        if (rnd() < 0.68) m[y][x] = TREE;
+      }
+    }
+
+    // камни
+    for (i = 0; i < 14; i++) {
+      x = 1 + Math.floor(rnd() * (MW - 2)); y = 1 + Math.floor(rnd() * (MH - 2));
+      if (m[y][x] === GRASS || m[y][x] === MOSS) m[y][x] = ROCK;
+    }
+
+    // рамка из деревьев
+    for (x = 0; x < MW; x++) { m[0][x] = TREE; m[MH - 1][x] = TREE; }
+    for (y = 0; y < MH; y++) { m[y][0] = TREE; m[y][MW - 1] = TREE; }
+
+    // костёр на тропе — ближний к центру тайл тропы
+    var fx = 8, fy = 12, best = 1e9;
+    for (y = 1; y < MH - 1; y++) for (x = 1; x < MW - 1; x++) {
+      if (m[y][x] !== DIRT) continue;
+      var dd = (x - MW / 2) * (x - MW / 2) + (y - MH / 2) * (y - MH / 2);
+      if (dd < best) { best = dd; fx = x; fy = y; }
+    }
+    m[fy][fx] = FIRE;
+
+    // старт рядом с костром
+    var sx = fx, sy = fy;
+    if (m[sy][sx - 1] !== undefined && !BLOCK[m[sy][sx - 1]]) { sx = fx - 1; }
+    else if (!BLOCK[m[sy + 1][sx]]) { sy = fy + 1; }
+
+    return { tiles: m, start: { x: sx, y: sy }, fire: { x: fx, y: fy } };
+  }
+
+  function tileArt(ctx, code, sx, sy, tx, ty) {
+    var h = hash2(tx, ty), r1 = (h & 7), r2 = ((h >> 3) & 7);
+    if (code === GRASS) {
+      R(ctx, sx, sy, TILE, TILE, '#2f6b35');
+      R(ctx, sx + r1, sy + r2, 2, 1, '#3a7d40');
+      R(ctx, sx + ((r1 + 5) % 14), sy + ((r2 + 9) % 14), 1, 2, '#275c2e');
+    } else if (code === MOSS) {
+      R(ctx, sx, sy, TILE, TILE, '#28562c');
+      R(ctx, sx + r1, sy + r2, 3, 1, '#315f33');
+      R(ctx, sx + ((r1 + 7) % 12), sy + ((r2 + 5) % 12), 1, 1, '#1f4525');
+    } else if (code === DIRT) {
+      R(ctx, sx, sy, TILE, TILE, '#7a5b3a');
+      R(ctx, sx + r1, sy + r2, 2, 1, '#8a6a45');
+      R(ctx, sx + ((r1 + 6) % 13), sy + ((r2 + 8) % 13), 1, 1, '#634a2f');
+    } else if (code === SAND) {
+      R(ctx, sx, sy, TILE, TILE, '#c9a86a');
+      R(ctx, sx + r1, sy + r2, 2, 1, '#d8ba7d');
+    } else if (code === WATER) {
+      R(ctx, sx, sy, TILE, TILE, '#1f4b78');
+      R(ctx, sx + 2, sy + 4, 6, 1, '#2a5f92');
+      R(ctx, sx + 8, sy + 10, 5, 1, '#244f80');
+      if ((tx + ty) % 3 === 0) R(ctx, sx + 4, sy + 8, 4, 1, '#34719f');
+    } else if (code === TREE) {
+      R(ctx, sx, sy, TILE, TILE, '#28562c');
+      R(ctx, sx + 7, sy + 10, 2, 5, '#4a3320');
+      R(ctx, sx + 3, sy + 2, 10, 9, '#1f4a26');
+      R(ctx, sx + 4, sy + 1, 8, 2, '#2b6331');
+      R(ctx, sx + 5, sy + 4, 3, 2, '#2b6331');
+      R(ctx, sx + 11, sy + 6, 1, 3, '#173a1e');
+    } else if (code === ROCK) {
+      R(ctx, sx, sy, TILE, TILE, '#2f6b35');
+      R(ctx, sx + 3, sy + 4, 10, 8, '#7d8288');
+      R(ctx, sx + 4, sy + 3, 8, 2, '#9aa0a6');
+      R(ctx, sx + 5, sy + 9, 6, 3, '#5f6469');
+    } else if (code === FIRE) {
+      R(ctx, sx, sy, TILE, TILE, '#6b4a2a');
+      R(ctx, sx + 3, sy + 10, 10, 2, '#4a3320');
+      R(ctx, sx + 4, sy + 6, 3, 4, '#b5502a');
+      R(ctx, sx + 8, sy + 5, 3, 5, '#b5502a');
+      R(ctx, sx + 6, sy + 2, 3, 6, '#e07b2e');
+      R(ctx, sx + 7, sy + 4, 1, 3, '#f2c14a');
+    }
+  }
+
+  // ── состояние ──
+  var map = makeMap();
+  var hero = null, heroX = 0, heroY = 0, tx = 0, ty = 0, moving = false, steps = 0, t0 = 0;
+  var canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  function render(time) {
+    var camX = Math.max(0, Math.min(MW - VW, Math.round(heroX) - (VW >> 1)));
+    var camY = Math.max(0, Math.min(MH - VH, Math.round(heroY) - (VH >> 1)));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (var vy = 0; vy < VH; vy++) {
+      for (var vx = 0; vx < VW; vx++) {
+        var mx = camX + vx, my = camY + vy;
+        var code = (map.tiles[my] && map.tiles[my][mx] !== undefined) ? map.tiles[my][mx] : TREE;
+        tileArt(ctx, code, vx * TILE, vy * TILE, mx, my);
+      }
+    }
+    if (hero) {
+      var bob = moving ? -1 : 0;
+      var hx = (heroX - camX) * TILE, hy = (heroY - camY) * TILE + bob;
+      drawHero(ctx, hero, Math.round(hx), Math.round(hy));
+    }
+  }
+
+  var last = 0;
+  function loop(ts) {
+    if (!last) last = ts;
+    var dt = Math.min(64, ts - last); last = ts;
+    if (moving) {
+      var speed = 0.012; // тайлов за мс
+      var dx = tx - heroX, dy = ty - heroY, dist = Math.hypot(dx, dy);
+      var stepLen = speed * dt;
+      if (dist <= stepLen) { heroX = tx; heroY = ty; moving = false; }
+      else { heroX += dx / dist * stepLen; heroY += dy / dist * stepLen; }
+    }
+    render(ts);
+    requestAnimationFrame(loop);
+  }
+
+  function tryMove(dx, dy) {
+    if (!hero || moving) return;
+    var nx = Math.round(heroX) + dx, ny = Math.round(heroY) + dy;
+    if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) return;
+    if (BLOCK[map.tiles[ny][nx]]) {
+      if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred('rigid'); } catch (e) {} }
+      return;
+    }
+    tx = nx; ty = ny; moving = true; steps++;
+    // страховка: если кадры не тикают, шаг всё равно завершится
+    setTimeout(function () {
+      if (moving && Math.round(heroX) === tx && Math.round(heroY) === ty) { heroX = tx; heroY = ty; moving = false; }
+      else if (moving) { heroX = tx; heroY = ty; moving = false; }
+    }, 130);
+    document.getElementById('hud-steps').textContent = 'шагов ' + steps;
+  }
+
+  // ── экраны ──
+  var cardsEl = document.getElementById('cards');
+  HEROES.forEach(function (h) {
+    var b = document.createElement('button');
+    b.className = 'card';
+    var cv = document.createElement('canvas');
+    cv.width = 16; cv.height = 16;
+    var info = document.createElement('div');
+    info.innerHTML = '<b>' + h.name + '</b><i>' + h.tag + '</i>';
+    b.appendChild(cv); b.appendChild(info);
+    b.onclick = function () { startGame(h); };
+    cardsEl.appendChild(b);
+    drawPreview(cv, h);
+  });
+
+  function startGame(h) {
+    hero = h;
+    var st = map.start;
+    heroX = st.x; heroY = st.y; tx = st.x; ty = st.y; moving = false; steps = 0;
+    document.getElementById('hud-steps').textContent = 'шагов 0';
+    document.getElementById('screen-select').classList.remove('on');
+    document.getElementById('screen-game').classList.add('on');
+    try { localStorage.setItem('rogue_hero', h.id); } catch (e) {}
+    if (tg && tg.BackButton) {
+      try { tg.BackButton.show(); tg.BackButton.onClick(showSelect); } catch (e) {}
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function showSelect() {
+    document.getElementById('screen-game').classList.remove('on');
+    document.getElementById('screen-select').classList.add('on');
+  }
+
+  document.getElementById('reroll').onclick = showSelect;
+
+  // быстрый вход: rogue.html#mage — сразу в локацию
+  var hashHero = (location.hash || '').replace('#', '').toLowerCase();
+  if (hashHero) {
+    HEROES.forEach(function (h) { if (h.id === hashHero) startGame(h); });
+  }
+  document.getElementById('back').onclick = function () { location.href = './'; };
+
+  Array.prototype.forEach.call(document.querySelectorAll('.pad button'), function (btn) {
+    btn.onclick = function () {
+      var d = btn.getAttribute('data-dir');
+      if (d === 'up') tryMove(0, -1);
+      if (d === 'down') tryMove(0, 1);
+      if (d === 'left') tryMove(-1, 0);
+      if (d === 'right') tryMove(1, 0);
+    };
+  });
+
+  window.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'ArrowUp' || k === 'w') tryMove(0, -1);
+    else if (k === 'ArrowDown' || k === 's') tryMove(0, 1);
+    else if (k === 'ArrowLeft' || k === 'a') tryMove(-1, 0);
+    else if (k === 'ArrowRight' || k === 'd') tryMove(1, 0);
+  });
+
+  // свайп по полю
+  var sx0 = 0, sy0 = 0, tracking = false;
+  canvas.addEventListener('touchstart', function (e) {
+    var t = e.changedTouches[0]; sx0 = t.clientX; sy0 = t.clientY; tracking = true;
+  }, { passive: true });
+  canvas.addEventListener('touchend', function (e) {
+    if (!tracking) return;
+    tracking = false;
+    var t = e.changedTouches[0], dx = t.clientX - sx0, dy = t.clientY - sy0;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    if (Math.abs(dx) > Math.abs(dy)) tryMove(dx > 0 ? 1 : -1, 0); else tryMove(0, dy > 0 ? 1 : -1);
+  }, { passive: true });
+
+  render(0);
+})();
+</script>
+</body>
+</html>
