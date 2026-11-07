@@ -7,7 +7,14 @@
 <title>Мини-рогалик</title>
 <style>
   :root { --ink: #1a1a1a; --paper: #e8dcc0; }
-  * { box-sizing: border-box; image-rendering: pixelated; -webkit-tap-highlight-color: transparent; }
+  * {
+    box-sizing: border-box;
+    image-rendering: pixelated;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: crisp-edges;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
   body {
     font-family: "Courier New", ui-monospace, monospace;
     margin: 0;
@@ -17,7 +24,7 @@
     background: var(--tg-theme-bg-color, #14161c);
     color: var(--tg-theme-text-color, #e8e8e8);
     font-size: 15px; line-height: 1.45; text-align: center;
-    user-select: none;
+    user-select: none; -webkit-user-select: none;
   }
   h3 {
     font-size: 17px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 2px;
@@ -97,10 +104,20 @@
 
 <script>
 (function () {
+  'use strict';
+
   var tg = window.Telegram && window.Telegram.WebApp;
   if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 
+  // ── константы ──
   var TILE = 16, VW = 15, VH = 11, MW = 32, MH = 24;
+  var STEP = 1000 / 60;          // фиксированный шаг симуляции, мс
+  var MOVE_SPEED = 11;           // тайлов в секунду
+  var CAM_RATE = 12;             // скорость плавной камеры (1/с)
+  var CAM_LERP = 1 - Math.exp(-CAM_RATE * STEP / 1000); // эксп. сглаживание, независимо от fps
+
+  var GRASS = 0, TREE = 1, ROCK = 2, WATER = 3, SAND = 4, DIRT = 5, FIRE = 6, MOSS = 7;
+  var BLOCK = {}; BLOCK[TREE] = 1; BLOCK[ROCK] = 1; BLOCK[WATER] = 1; BLOCK[FIRE] = 1;
 
   var HEROES = [
     { id: 'warrior', name: 'Воин', tag: 'сила 5 · ловкость 3 · магия 1',
@@ -111,64 +128,126 @@
       pal: { main: '#3f7a4a', light: '#5b9a63', dark: '#24402c', accent: '#c8d4dc', skin: '#e8b98a', gear: '#24402c' } }
   ];
 
-  // ── пиксельные примитивы ──
-  function R(ctx, x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w, h); }
+  var canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 
-  function drawHero(ctx, hero, ox, oy) {
+  // ── пиксельные примитивы и оффскрин-хелперы ──
+  function px(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x | 0, y | 0, w, h); }
+  function makeCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function ctx2d(c) { var g = c.getContext('2d'); g.imageSmoothingEnabled = false; return g; }
+  function buildTile(fn, v) { var c = makeCanvas(TILE, TILE); var g = ctx2d(c); fn(g, v); return c; }
+  function vrng(seed) {
+    var s = (seed >>> 0) || 1;
+    return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  function speckles(g, rng, count, w, h, color) {
+    for (var i = 0; i < count; i++) px(g, (rng() * (TILE - w)) | 0, (rng() * (TILE - h)) | 0, w, h, color);
+  }
+
+  // ── герой (рисуется на лету, он один) ──
+  function drawHero(g, hero, ox, oy) {
     var p = hero.pal;
-    R(ctx, ox + 4, oy + 15, 8, 1, 'rgba(0,0,0,0.30)');
-    // ноги
-    R(ctx, ox + 5, oy + 12, 2, 3, p.dark);
-    R(ctx, ox + 9, oy + 12, 2, 3, p.dark);
-    // корпус
-    R(ctx, ox + 4, oy + 7, 8, 5, p.main);
-    R(ctx, ox + 4, oy + 7, 8, 1, p.light);
-    R(ctx, ox + 4, oy + 11, 8, 1, p.accent);
-    // руки
-    R(ctx, ox + 3, oy + 7, 1, 4, p.main);
-    R(ctx, ox + 12, oy + 7, 1, 4, p.main);
-    R(ctx, ox + 3, oy + 11, 1, 1, p.skin);
-    R(ctx, ox + 12, oy + 11, 1, 1, p.skin);
-    // голова
-    R(ctx, ox + 5, oy + 2, 7, 5, p.skin);
+    px(g, ox + 4, oy + 15, 8, 1, 'rgba(0,0,0,0.30)');
+    px(g, ox + 5, oy + 12, 2, 3, p.dark);           // ноги
+    px(g, ox + 9, oy + 12, 2, 3, p.dark);
+    px(g, ox + 4, oy + 7, 8, 5, p.main);            // корпус
+    px(g, ox + 4, oy + 7, 8, 1, p.light);
+    px(g, ox + 4, oy + 11, 8, 1, p.accent);
+    px(g, ox + 3, oy + 7, 1, 4, p.main);            // руки
+    px(g, ox + 12, oy + 7, 1, 4, p.main);
+    px(g, ox + 3, oy + 11, 1, 1, p.skin);
+    px(g, ox + 12, oy + 11, 1, 1, p.skin);
+    px(g, ox + 5, oy + 2, 7, 5, p.skin);            // голова
 
     if (hero.id === 'warrior') {
-      R(ctx, ox + 4, oy + 1, 9, 2, p.gear);
-      R(ctx, ox + 7, oy, 3, 1, p.accent);
-      R(ctx, ox + 4, oy + 3, 1, 3, p.gear);
-      R(ctx, ox + 12, oy + 3, 1, 3, p.gear);
-      R(ctx, ox + 13, oy + 3, 1, 7, p.gear);
-      R(ctx, ox + 12, oy + 10, 3, 1, p.accent);
-      R(ctx, ox + 13, oy + 11, 1, 1, p.dark);
+      px(g, ox + 4, oy + 1, 9, 2, p.gear);
+      px(g, ox + 7, oy, 3, 1, p.accent);
+      px(g, ox + 4, oy + 3, 1, 3, p.gear);
+      px(g, ox + 12, oy + 3, 1, 3, p.gear);
+      px(g, ox + 13, oy + 3, 1, 7, p.gear);
+      px(g, ox + 12, oy + 10, 3, 1, p.accent);
+      px(g, ox + 13, oy + 11, 1, 1, p.dark);
     } else if (hero.id === 'mage') {
-      R(ctx, ox + 3, oy + 2, 11, 1, p.main);
-      R(ctx, ox + 5, oy, 7, 1, p.main);
-      R(ctx, ox + 6, oy + 1, 5, 1, p.light);
-      R(ctx, ox + 2, oy + 2, 1, 11, '#6b4a2a');
-      R(ctx, ox + 1, oy, 2, 2, p.accent);
+      px(g, ox + 3, oy + 2, 11, 1, p.main);
+      px(g, ox + 5, oy, 7, 1, p.main);
+      px(g, ox + 6, oy + 1, 5, 1, p.light);
+      px(g, ox + 2, oy + 2, 1, 11, '#6b4a2a');
+      px(g, ox + 1, oy, 2, 2, p.accent);
     } else {
-      R(ctx, ox + 4, oy + 1, 9, 3, p.main);
-      R(ctx, ox + 6, oy + 3, 5, 2, p.skin);
-      R(ctx, ox + 12, oy + 9, 1, 4, p.accent);
-      R(ctx, ox + 11, oy + 8, 3, 1, p.dark);
+      px(g, ox + 4, oy + 1, 9, 3, p.main);
+      px(g, ox + 6, oy + 3, 5, 2, p.skin);
+      px(g, ox + 12, oy + 9, 1, 4, p.accent);
+      px(g, ox + 11, oy + 8, 3, 1, p.dark);
     }
-
-    // глаза
-    R(ctx, ox + 6, oy + 4, 1, 1, '#20242c');
-    R(ctx, ox + 10, oy + 4, 1, 1, '#20242c');
+    px(g, ox + 6, oy + 4, 1, 1, '#20242c');         // глаза
+    px(g, ox + 10, oy + 4, 1, 1, '#20242c');
   }
 
-  function drawPreview(canvas, hero) {
-    var ctx = canvas.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, 16, 16);
-    drawHero(ctx, hero, 0, 0);
+  function drawPreview(canvasEl, hero) {
+    var g = ctx2d(canvasEl);
+    g.clearRect(0, 0, TILE, TILE);
+    drawHero(g, hero, 0, 0);
   }
 
-  // ── карта ──
-  var GRASS = 0, TREE = 1, ROCK = 2, WATER = 3, SAND = 4, DIRT = 5, FIRE = 6, MOSS = 7;
-  var BLOCK = {}; BLOCK[TREE] = 1; BLOCK[ROCK] = 1; BLOCK[WATER] = 1; BLOCK[FIRE] = 1;
+  // ── тайлы: статические варианты предрасчитываются один раз ──
+  function drawGrass(g, v) { px(g, 0, 0, TILE, TILE, '#2f6b35'); var r = vrng(v + 11);
+    speckles(g, r, 5, 2, 1, '#3a7d40'); speckles(g, r, 4, 1, 2, '#275c2e'); }
+  function drawMoss(g, v)  { px(g, 0, 0, TILE, TILE, '#28562c'); var r = vrng(v + 23);
+    speckles(g, r, 5, 3, 1, '#315f33'); speckles(g, r, 4, 1, 1, '#1f4525'); }
+  function drawDirt(g, v)  { px(g, 0, 0, TILE, TILE, '#7a5b3a'); var r = vrng(v + 37);
+    speckles(g, r, 4, 2, 1, '#8a6a45'); speckles(g, r, 4, 1, 1, '#634a2f'); }
+  function drawSand(g, v)  { px(g, 0, 0, TILE, TILE, '#c9a86a'); var r = vrng(v + 41);
+    speckles(g, r, 4, 2, 1, '#d8ba7d'); }
+  function drawTree(g) {
+    px(g, 0, 0, TILE, TILE, '#28562c');
+    px(g, 7, 10, 2, 5, '#4a3320');
+    px(g, 3, 2, 10, 9, '#1f4a26');
+    px(g, 4, 1, 8, 2, '#2b6331');
+    px(g, 5, 4, 3, 2, '#2b6331');
+    px(g, 11, 6, 1, 3, '#173a1e');
+  }
+  function drawRock(g, v) {
+    px(g, 0, 0, TILE, TILE, '#2f6b35');
+    px(g, 3, 4, 10, 8, '#7d8288');
+    px(g, 4, 3, 8, 2, '#9aa0a6');
+    px(g, 5, 9, 6, 3, '#5f6469');
+  }
+  function drawWaterBase(g) {
+    px(g, 0, 0, TILE, TILE, '#1f4b78');
+    px(g, 2, 4, 6, 1, '#2a5f92');
+    px(g, 8, 10, 5, 1, '#244f80');
+  }
+  function drawWaterShimmer(g, f) {   // оверлей, прозрачный фон
+    var ys = [8, 6, 10], xs = [4, 7, 2];
+    px(g, xs[f], ys[f], 4, 1, '#34719f');
+    px(g, (xs[f] + 8) % 13, (ys[f] + 3) % 14, 4, 1, '#34719f');
+  }
+  function drawFireBase(g) {
+    px(g, 0, 0, TILE, TILE, '#6b4a2a');
+    px(g, 3, 10, 10, 2, '#4a3320');
+  }
+  function drawFireFlame(g, f) {      // оверлей, прозрачный фон
+    var dy = [0, 1, 0][f];
+    px(g, 4, 6 - dy, 3, 4, '#b5502a');
+    px(g, 8, 5 - dy, 3, 5, '#b5502a');
+    px(g, 6, 2 - dy, 3, 6, '#e07b2e');
+    px(g, 7, 4 - dy, 1, 3, '#f2c14a');
+  }
 
+  // атлас вариантов: code -> [canvas,...]
+  var tileVariants = {};
+  tileVariants[GRASS] = [0, 1, 2, 3].map(function (v) { return buildTile(drawGrass, v); });
+  tileVariants[MOSS]  = [0, 1, 2, 3].map(function (v) { return buildTile(drawMoss, v); });
+  tileVariants[DIRT]  = [0, 1, 2, 3].map(function (v) { return buildTile(drawDirt, v); });
+  tileVariants[SAND]  = [0, 1].map(function (v) { return buildTile(drawSand, v); });
+  tileVariants[TREE]  = [buildTile(drawTree, 0)];
+  tileVariants[ROCK]  = [buildTile(drawRock, 0), buildTile(drawRock, 1)];
+
+  var waterBase = buildTile(drawWaterBase, 0);
+  var fireBase = buildTile(drawFireBase, 0);
+  var waterFrames = [0, 1, 2].map(function (f) { return buildTile(drawWaterShimmer, f); });
+  var fireFrames = [0, 1, 2].map(function (f) { return buildTile(drawFireFlame, f); });
+
+  // ── генерация карты ──
   function mulberry32(a) {
     return function () {
       a |= 0; a = a + 0x6D2B79F5 | 0;
@@ -183,18 +262,14 @@
     var rnd = mulberry32(20261107);
     var m = [], x, y, i;
     for (y = 0; y < MH; y++) { m[y] = []; for (x = 0; x < MW; x++) m[y][x] = GRASS; }
-
-    // мох пятнами
     for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) if (rnd() < 0.18) m[y][x] = MOSS;
 
-    // пруд
-    var px = 6 + Math.floor(rnd() * 4), py = 14 + Math.floor(rnd() * 5), rr = 4;
+    var px0 = 6 + Math.floor(rnd() * 4), py0 = 14 + Math.floor(rnd() * 5), rr = 4;
     for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
-      var dx = (x - px) / (rr + 1), dy = (y - py) / (rr - 1), d = dx * dx + dy * dy;
+      var dx = (x - px0) / (rr + 1), dy = (y - py0) / (rr - 1), d = dx * dx + dy * dy;
       if (d <= 1) m[y][x] = WATER; else if (d <= 1.9) m[y][x] = SAND;
     }
 
-    // тропа
     var ty = 12;
     for (x = 0; x < MW; x++) {
       ty += (rnd() < 0.35) ? (rnd() < 0.5 ? -1 : 1) : 0;
@@ -205,7 +280,6 @@
       }
     }
 
-    // лес кустами
     for (i = 0; i < 6; i++) {
       var cx = 2 + Math.floor(rnd() * (MW - 4)), cy = 2 + Math.floor(rnd() * (MH - 4)), cr = 2 + Math.floor(rnd() * 2);
       for (y = cy - cr; y <= cy + cr; y++) for (x = cx - cr; x <= cx + cr; x++) {
@@ -215,17 +289,14 @@
       }
     }
 
-    // камни
     for (i = 0; i < 14; i++) {
       x = 1 + Math.floor(rnd() * (MW - 2)); y = 1 + Math.floor(rnd() * (MH - 2));
       if (m[y][x] === GRASS || m[y][x] === MOSS) m[y][x] = ROCK;
     }
 
-    // рамка из деревьев
     for (x = 0; x < MW; x++) { m[0][x] = TREE; m[MH - 1][x] = TREE; }
     for (y = 0; y < MH; y++) { m[y][0] = TREE; m[y][MW - 1] = TREE; }
 
-    // костёр на тропе — ближний к центру тайл тропы
     var fx = 8, fy = 12, best = 1e9;
     for (y = 1; y < MH - 1; y++) for (x = 1; x < MW - 1; x++) {
       if (m[y][x] !== DIRT) continue;
@@ -234,15 +305,13 @@
     }
     m[fy][fx] = FIRE;
 
-    // старт рядом с костром
-    var sx = fx, sy = fy;
-    var free = function (px, py) {
-      return px > 0 && py > 0 && px < MW - 1 && py < MH - 1 && m[py][px] !== undefined && !BLOCK[m[py][px]];
+    var free = function (a, b) {
+      return a > 0 && b > 0 && a < MW - 1 && b < MH - 1 && !BLOCK[m[b][a]];
     };
-    if (free(fx - 1, fy)) { sx = fx - 1; }
-    else if (free(fx, fy + 1)) { sy = fy + 1; }
+    var sx = fx, sy = fy;
+    if (free(fx - 1, fy)) sx = fx - 1;
+    else if (free(fx, fy + 1)) sy = fy + 1;
     else {
-      // фолбэк: ближайшая проходимая клетка вокруг костра
       var bestD = 1e9;
       for (y = 1; y < MH - 1; y++) for (x = 1; x < MW - 1; x++) {
         if (!free(x, y)) continue;
@@ -250,104 +319,109 @@
         if (d2 < bestD) { bestD = d2; sx = x; sy = y; }
       }
     }
-
     return { tiles: m, start: { x: sx, y: sy }, fire: { x: fx, y: fy } };
   }
 
-  function tileArt(ctx, code, sx, sy, tx, ty) {
-    var h = hash2(tx, ty), r1 = (h & 7), r2 = ((h >> 3) & 7);
-    if (code === GRASS) {
-      R(ctx, sx, sy, TILE, TILE, '#2f6b35');
-      R(ctx, sx + r1, sy + r2, 2, 1, '#3a7d40');
-      R(ctx, sx + ((r1 + 5) % 14), sy + ((r2 + 9) % 14), 1, 2, '#275c2e');
-    } else if (code === MOSS) {
-      R(ctx, sx, sy, TILE, TILE, '#28562c');
-      R(ctx, sx + r1, sy + r2, 3, 1, '#315f33');
-      R(ctx, sx + ((r1 + 7) % 12), sy + ((r2 + 5) % 12), 1, 1, '#1f4525');
-    } else if (code === DIRT) {
-      R(ctx, sx, sy, TILE, TILE, '#7a5b3a');
-      R(ctx, sx + r1, sy + r2, 2, 1, '#8a6a45');
-      R(ctx, sx + ((r1 + 6) % 13), sy + ((r2 + 8) % 13), 1, 1, '#634a2f');
-    } else if (code === SAND) {
-      R(ctx, sx, sy, TILE, TILE, '#c9a86a');
-      R(ctx, sx + r1, sy + r2, 2, 1, '#d8ba7d');
-    } else if (code === WATER) {
-      R(ctx, sx, sy, TILE, TILE, '#1f4b78');
-      R(ctx, sx + 2, sy + 4, 6, 1, '#2a5f92');
-      R(ctx, sx + 8, sy + 10, 5, 1, '#244f80');
-      if ((tx + ty) % 3 === 0) R(ctx, sx + 4, sy + 8, 4, 1, '#34719f');
-    } else if (code === TREE) {
-      R(ctx, sx, sy, TILE, TILE, '#28562c');
-      R(ctx, sx + 7, sy + 10, 2, 5, '#4a3320');
-      R(ctx, sx + 3, sy + 2, 10, 9, '#1f4a26');
-      R(ctx, sx + 4, sy + 1, 8, 2, '#2b6331');
-      R(ctx, sx + 5, sy + 4, 3, 2, '#2b6331');
-      R(ctx, sx + 11, sy + 6, 1, 3, '#173a1e');
-    } else if (code === ROCK) {
-      R(ctx, sx, sy, TILE, TILE, '#2f6b35');
-      R(ctx, sx + 3, sy + 4, 10, 8, '#7d8288');
-      R(ctx, sx + 4, sy + 3, 8, 2, '#9aa0a6');
-      R(ctx, sx + 5, sy + 9, 6, 3, '#5f6469');
-    } else if (code === FIRE) {
-      R(ctx, sx, sy, TILE, TILE, '#6b4a2a');
-      R(ctx, sx + 3, sy + 10, 10, 2, '#4a3320');
-      R(ctx, sx + 4, sy + 6, 3, 4, '#b5502a');
-      R(ctx, sx + 8, sy + 5, 3, 5, '#b5502a');
-      R(ctx, sx + 6, sy + 2, 3, 6, '#e07b2e');
-      R(ctx, sx + 7, sy + 4, 1, 3, '#f2c14a');
+  var map = makeMap();
+
+  // ── слой земли: вся карта рисуется один раз в оффскрин, затем блочится ──
+  var ground = makeCanvas(MW * TILE, MH * TILE);
+  var gg = ctx2d(ground);
+  var waterTiles = [], fireTiles = [];
+  (function () {
+    for (var y = 0; y < MH; y++) for (var x = 0; x < MW; x++) {
+      var code = map.tiles[y][x], c;
+      if (code === WATER) { c = waterBase; waterTiles.push({ x: x, y: y }); }
+      else if (code === FIRE) { c = fireBase; fireTiles.push({ x: x, y: y }); }
+      else c = tileVariants[code][hash2(x, y) % tileVariants[code].length];
+      gg.drawImage(c, x * TILE, y * TILE);
     }
-  }
+  })();
 
   // ── состояние ──
-  var map = makeMap();
-  var hero = null, heroX = 0, heroY = 0, tx = 0, ty = 0, moving = false, steps = 0, t0 = 0;
-  var running = false, moveTimer = null;
-  var canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
+  var hero = null, heroX = 0, heroY = 0, tx = 0, ty = 0, moving = false, steps = 0;
+  var prevHeroX = 0, prevHeroY = 0;
+  var camX = 0, camY = 0, prevCamX = 0, prevCamY = 0;
 
-  function render(time) {
-    var camX = Math.max(0, Math.min(MW - VW, Math.round(heroX) - (VW >> 1)));
-    var camY = Math.max(0, Math.min(MH - VH, Math.round(heroY) - (VH >> 1)));
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (var vy = 0; vy < VH; vy++) {
-      for (var vx = 0; vx < VW; vx++) {
-        var mx = camX + vx, my = camY + vy;
-        var code = (map.tiles[my] && map.tiles[my][mx] !== undefined) ? map.tiles[my][mx] : TREE;
-        tileArt(ctx, code, vx * TILE, vy * TILE, mx, my);
-      }
-    }
-    if (hero) {
-      var bob = moving ? -1 : 0;
-      var hx = (heroX - camX) * TILE, hy = (heroY - camY) * TILE + bob;
-      drawHero(ctx, hero, Math.round(hx), Math.round(hy));
-    }
-  }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 
-  var last = 0;
-  function loop(ts) {
-    if (!running) return;
-    if (!hero) { requestAnimationFrame(loop); return; }  // на экране выбора сцену не перерисовываем
-    if (!last) last = ts;
-    var dt = Math.min(64, ts - last); last = ts;
+  // ── камера + движение: один фиксированный шаг ──
+  function update() {
+    prevHeroX = heroX; prevHeroY = heroY;
+    prevCamX = camX; prevCamY = camY;
+
     if (moving) {
-      var speed = 0.012; // тайлов за мс
       var dx = tx - heroX, dy = ty - heroY, dist = Math.hypot(dx, dy);
-      var stepLen = speed * dt;
-      if (dist <= stepLen) {
-        heroX = tx; heroY = ty; moving = false;
-        if (moveTimer) { clearTimeout(moveTimer); moveTimer = null; }
-      } else { heroX += dx / dist * stepLen; heroY += dy / dist * stepLen; }
+      var stepLen = MOVE_SPEED * STEP / 1000;
+      if (dist <= stepLen) { heroX = tx; heroY = ty; moving = false; }
+      else { heroX += dx / dist * stepLen; heroY += dy / dist * stepLen; }
     }
-    render(ts);
-    requestAnimationFrame(loop);
+
+    var tcx = clamp(heroX - (VW - 1) / 2, 0, MW - VW);
+    var tcy = clamp(heroY - (VH - 1) / 2, 0, MH - VH);
+    camX += (tcx - camX) * CAM_LERP;
+    camY += (tcy - camY) * CAM_LERP;
   }
 
-  function startLoop() {
-    if (running) return;      // второй цикл не нужен: один на страницу
-    running = true; last = 0;
-    requestAnimationFrame(loop);
+  function render(now, alpha) {
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+
+    var cxp = prevCamX + (camX - prevCamX) * alpha;
+    var cyp = prevCamY + (camY - prevCamY) * alpha;
+    var ox = Math.round(cxp * TILE), oy = Math.round(cyp * TILE);
+
+    ctx.fillStyle = '#0b0d12';
+    ctx.fillRect(0, 0, VW * TILE, VH * TILE);
+    ctx.drawImage(ground, ox, oy, VW * TILE, VH * TILE, 0, 0, VW * TILE, VH * TILE);
+
+    // вода — мерцание, огонь — пламя: оверлеи поверх земли
+    var wf = (Math.floor(now / 420)) % waterFrames.length;
+    var ff = (Math.floor(now / 170)) % fireFrames.length;
+    var i, sx, sy;
+    for (i = 0; i < waterTiles.length; i++) {
+      var w = waterTiles[i];
+      sx = w.x * TILE - ox; sy = w.y * TILE - oy;
+      if (sx < -TILE || sy < -TILE || sx >= VW * TILE || sy >= VH * TILE) continue;
+      ctx.drawImage(waterFrames[(wf + w.x + w.y) % waterFrames.length], sx, sy);
+    }
+    for (i = 0; i < fireTiles.length; i++) {
+      var f = fireTiles[i];
+      sx = f.x * TILE - ox; sy = f.y * TILE - oy;
+      if (sx < -TILE || sy < -TILE || sx >= VW * TILE || sy >= VH * TILE) continue;
+      ctx.drawImage(fireFrames[ff], sx, sy);
+    }
+
+    if (hero) {
+      var hx = prevHeroX + (heroX - prevHeroX) * alpha;
+      var hy = prevHeroY + (heroY - prevHeroY) * alpha;
+      drawHero(ctx, hero, Math.round(hx * TILE - ox), Math.round(hy * TILE - oy) + (moving ? -1 : 0));
+    }
   }
 
+  // ── цикл: фиксированный шаг + рендер с интерполяцией (гафферовский паттерн) ──
+  var lastTime = 0, acc = 0, SCALE = 1;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (!hero) { lastTime = 0; acc = 0; return; }
+    if (!lastTime) lastTime = now;
+    var dt = Math.min(100, now - lastTime); // защита от «спирали смерти» после сворачивания
+    lastTime = now;
+    acc += dt;
+    var stepped = false;
+    while (acc >= STEP) { update(); acc -= STEP; stepped = true; }
+    render(now, acc / STEP);
+  }
+
+  function resize() {
+    var dpr = Math.min(3, Math.max(1, Math.floor(window.devicePixelRatio || 1)));
+    if (dpr === SCALE) return;
+    SCALE = dpr;
+    canvas.width = VW * TILE * SCALE;
+    canvas.height = VH * TILE * SCALE;
+  }
+
+  // ── ввод ──
   function tryMove(dx, dy) {
     if (!hero || moving) return;
     var nx = Math.round(heroX) + dx, ny = Math.round(heroY) + dy;
@@ -357,23 +431,40 @@
       return;
     }
     tx = nx; ty = ny; moving = true; steps++;
-    // страховка: если кадры не тикают, шаг всё равно завершится; старый таймер снимаем
-    if (moveTimer) { clearTimeout(moveTimer); moveTimer = null; }
-    moveTimer = setTimeout(function () {
-      moveTimer = null;
-      if (!moving) return;
-      heroX = tx; heroY = ty; moving = false;
-    }, 130);
     document.getElementById('hud-steps').textContent = 'шагов ' + steps;
   }
 
   // ── экраны ──
+  function startGame(h) {
+    hero = h;
+    var st = map.start;
+    heroX = st.x; heroY = st.y; tx = st.x; ty = st.y; moving = false; steps = 0;
+    prevHeroX = heroX; prevHeroY = heroY;
+    camX = clamp(heroX - (VW - 1) / 2, 0, MW - VW);
+    camY = clamp(heroY - (VH - 1) / 2, 0, MH - VH);
+    prevCamX = camX; prevCamY = camY;
+    lastTime = 0; acc = 0;
+    document.getElementById('hud-steps').textContent = 'шагов 0';
+    document.getElementById('screen-select').classList.remove('on');
+    document.getElementById('screen-game').classList.add('on');
+    try { localStorage.setItem('rogue_hero', h.id); } catch (e) {}
+    if (tg && tg.BackButton) { try { tg.BackButton.onClick(showSelect); tg.BackButton.show(); } catch (e) {} }
+  }
+
+  function showSelect() {
+    moving = false; hero = null;
+    document.getElementById('screen-game').classList.remove('on');
+    document.getElementById('screen-select').classList.add('on');
+    if (tg && tg.BackButton) { try { tg.BackButton.hide(); } catch (e) {} }
+  }
+
+  // карточки героев
   var cardsEl = document.getElementById('cards');
   HEROES.forEach(function (h) {
     var b = document.createElement('button');
     b.className = 'card';
     var cv = document.createElement('canvas');
-    cv.width = 16; cv.height = 16;
+    cv.width = TILE; cv.height = TILE;
     var info = document.createElement('div');
     info.innerHTML = '<b>' + h.name + '</b><i>' + h.tag + '</i>';
     b.appendChild(cv); b.appendChild(info);
@@ -382,70 +473,59 @@
     drawPreview(cv, h);
   });
 
-  function startGame(h) {
-    hero = h;
-    var st = map.start;
-    heroX = st.x; heroY = st.y; tx = st.x; ty = st.y; moving = false; steps = 0;
-    document.getElementById('hud-steps').textContent = 'шагов 0';
-    document.getElementById('screen-select').classList.remove('on');
-    document.getElementById('screen-game').classList.add('on');
-    try { localStorage.setItem('rogue_hero', h.id); } catch (e) {}
-    if (tg && tg.BackButton) {
-      try { tg.BackButton.onClick(showSelect); tg.BackButton.show(); } catch (e) {}
-    }
-    startLoop();
-  }
-
-  function showSelect() {
-    moving = false; hero = null;
-    if (moveTimer) { clearTimeout(moveTimer); moveTimer = null; }
-    document.getElementById('screen-game').classList.remove('on');
-    document.getElementById('screen-select').classList.add('on');
-    if (tg && tg.BackButton) { try { tg.BackButton.hide(); } catch (e) {} }
-  }
-
   document.getElementById('reroll').onclick = showSelect;
+  document.getElementById('back').onclick = function () { location.href = './'; };
 
-  // быстрый вход: rogue.html#mage — сразу в локацию
   var hashHero = (location.hash || '').replace('#', '').toLowerCase();
   if (hashHero) {
     HEROES.forEach(function (h) { if (h.id === hashHero) startGame(h); });
   }
-  document.getElementById('back').onclick = function () { location.href = './'; };
 
   Array.prototype.forEach.call(document.querySelectorAll('.pad button'), function (btn) {
     btn.onclick = function () {
       var d = btn.getAttribute('data-dir');
       if (d === 'up') tryMove(0, -1);
-      if (d === 'down') tryMove(0, 1);
-      if (d === 'left') tryMove(-1, 0);
-      if (d === 'right') tryMove(1, 0);
+      else if (d === 'down') tryMove(0, 1);
+      else if (d === 'left') tryMove(-1, 0);
+      else if (d === 'right') tryMove(1, 0);
     };
   });
 
   window.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     var k = e.key;
-    if (k === 'ArrowUp' || k === 'w') tryMove(0, -1);
-    else if (k === 'ArrowDown' || k === 's') tryMove(0, 1);
-    else if (k === 'ArrowLeft' || k === 'a') tryMove(-1, 0);
-    else if (k === 'ArrowRight' || k === 'd') tryMove(1, 0);
+    var dx = 0, dy = 0;
+    if (k === 'ArrowUp' || k === 'w' || k === 'W') dy = -1;
+    else if (k === 'ArrowDown' || k === 's' || k === 'S') dy = 1;
+    else if (k === 'ArrowLeft' || k === 'a' || k === 'A') dx = -1;
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') dx = 1;
+    else return;
+    e.preventDefault();
+    tryMove(dx, dy);
   });
 
-  // свайп по полю
-  var sx0 = 0, sy0 = 0, tracking = false;
-  canvas.addEventListener('touchstart', function (e) {
-    var t = e.changedTouches[0]; sx0 = t.clientX; sy0 = t.clientY; tracking = true;
-  }, { passive: true });
-  canvas.addEventListener('touchend', function (e) {
-    if (!tracking) return;
-    tracking = false;
-    var t = e.changedTouches[0], dx = t.clientX - sx0, dy = t.clientY - sy0;
+  // свайп/перетаскивание по полю через pointer events (тач + мышь)
+  var p0x = 0, p0y = 0, ptracking = false;
+  canvas.addEventListener('pointerdown', function (e) {
+    p0x = e.clientX; p0y = e.clientY; ptracking = true;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  canvas.addEventListener('pointerup', function (e) {
+    if (!ptracking) return;
+    ptracking = false;
+    var dx = e.clientX - p0x, dy = e.clientY - p0y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-    if (Math.abs(dx) > Math.abs(dy)) tryMove(dx > 0 ? 1 : -1, 0); else tryMove(0, dy > 0 ? 1 : -1);
-  }, { passive: true });
+    if (Math.abs(dx) > Math.abs(dy)) tryMove(dx > 0 ? 1 : -1, 0);
+    else tryMove(0, dy > 0 ? 1 : -1);
+  });
+  canvas.addEventListener('pointercancel', function () { ptracking = false; });
+  canvas.addEventListener('touchmove', function (e) { if (ptracking) e.preventDefault(); }, { passive: false });
 
-  render(0);
-  startLoop();
+  // ── запуск ──
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', resize);
+  requestAnimationFrame(loop);
 })();
 </script>
 </body>
