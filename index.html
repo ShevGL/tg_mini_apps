@@ -344,7 +344,7 @@
     $("status").textContent = "Открыто вне Telegram";
   }
   // Метка сборки: по ней видно, свежая ли версия открылась (кэш Telegram иначе не отличить).
-  const BUILD = "v6.13-00:05";
+  const BUILD = "v6.14-09:15";
   $("status").textContent += " · " + BUILD;
 
   // ---- пиксельные элементы в заголовке: луна / солнце ----
@@ -403,12 +403,18 @@
   addEventListener("resize", resize);
   resize();
 
+  let motesColor = "#f2b93b";
   function cacheParticleColor() {
     particleColor = getComputedStyle(document.body).color || "#000";
+    motesColor = (getComputedStyle(document.documentElement).getPropertyValue("--scene-accent") || "").trim() || "#f2b93b";
   }
 
   function particleType() {
-    if (kind === "clear") return (timePhase === "night" || timePhase === "dusk") ? "stars" : "none";
+    if (kind === "clear") {
+      if (timePhase === "night" || timePhase === "dusk") return "stars";
+      if (timePhase === "day") return "motes";
+      return "none";
+    }
     return kind;
   }
 
@@ -430,6 +436,7 @@
     else if (type === "storm") count = 24;
     else if (type === "rain") count = 34;
     else if (type === "snow") count = 30;
+    else if (type === "motes") count = 18;
     for (let i = 0; i < count; i++) particles.push(spawn(true));
   }
 
@@ -441,6 +448,8 @@
         s: fog ? 70 + Math.random() * 60 : 16, v: fog ? 0.10 + Math.random() * 0.08 : 0.15, drift: 0,
         tw: Math.random() * Math.PI * 2, a: fog ? 0.26 : 0.20 };
     }
+    if (type === "motes") return { x: Math.random() * w, y: Math.random() * h, s: 2, v: 0.10 + Math.random() * 0.14,
+      drift: (Math.random() - 0.5) * 0.25, tw: Math.random() * Math.PI * 2, a: 1 };
     if (type === "snow") return { x: Math.random() * w, y: anywhere ? Math.random() * h : -10,
       s: 3, v: 0.6 + Math.random() * 0.6, drift: Math.random() - 0.5, tw: Math.random() * Math.PI * 2, a: 1 };
     if (type === "rain" || type === "storm") return { x: Math.random() * w, y: anywhere ? Math.random() * h : -10,
@@ -492,6 +501,14 @@
         ctx.globalAlpha = 1;
       } else if (type === "fog") {
         drawFog(p);
+      } else if (type === "motes") {
+        // Дневные пылинки: медленно плывут вверх и мерцают цветом акцента сцены.
+        p.tw += 0.02;
+        ctx.globalAlpha = 0.35 + ((Math.sin(p.tw) + 1) / 2) * 0.5;
+        ctx.fillStyle = motesColor;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+        ctx.fillStyle = particleColor;
+        ctx.globalAlpha = 1;
       } else {
         ctx.globalAlpha = 0.95;
         const h = (type === "rain" || type === "storm") ? p.s * 4 : p.s;
@@ -522,6 +539,12 @@
       if (type === "cloudy") {
         p.x += p.v;
         if (p.x > innerWidth + 60) { p.x = -60; p.y = Math.random() * innerHeight; }
+      } else if (type === "motes") {
+        p.y -= p.v;
+        p.x += p.drift;
+        if (p.y < -10) { p.y = innerHeight + 10; p.x = Math.random() * innerWidth; }
+        if (p.x < -10) p.x = innerWidth + 10;
+        if (p.x > innerWidth + 10) p.x = -10;
       } else if (type === "fog") {
         p.x += p.v;
         if (p.x - p.s > innerWidth) { p.x = -p.s; p.y = Math.random() * innerHeight; }
