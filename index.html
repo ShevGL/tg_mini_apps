@@ -322,30 +322,75 @@
       .catch(() => { $("weather").textContent = "Не удалось загрузить погоду"; return null; });
   }
 
+  // ---- уличные датчики Sensor.Community (без ключа, CORS открыт) ----
+  const SENSOR_RADIUS_KM = 15;     // вокруг Алматы
+  const SENSOR_MAX_AGE_MIN = 45;   // старше — не считаем свежими
+  function median(a) {
+    const s = a.slice().sort(function (x, y) { return x - y; });
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+  function loadSensors() {
+    const url = "https://data.sensor.community/airrohr/v1/filter/area=" + LAT + "," + LON + "," + SENSOR_RADIUS_KM;
+    return withTimeout(url, 6000)
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function (rows) {
+        const fresh = Date.now() - SENSOR_MAX_AGE_MIN * 60 * 1000;
+        const p25 = [], p10 = [], ids = {};
+        (rows || []).forEach(function (row) {
+          const t = Date.parse(String(row.timestamp || "").replace(" ", "T") + "Z");
+          if (!(t > fresh)) return;
+          const v = {};
+          (row.sensordatavalues || []).forEach(function (x) { v[x.value_type] = +x.value; });
+          let used = false;
+          if (isFinite(v.P2) && v.P2 >= 0) { p25.push(v.P2); used = true; }
+          if (isFinite(v.P1) && v.P1 >= 0) { p10.push(v.P1); used = true; }
+          if (used && row.sensor && row.sensor.id != null) ids[row.sensor.id] = 1;
+        });
+        const n = Object.keys(ids).length;
+        if (!n) return null;
+        const m25 = p25.length ? median(p25) : null;
+        const m10 = p10.length ? median(p10) : null;
+        return { n: n, pm25: m25, pm10: m10, aqi: aqiNow(m25, m10) };
+      })
+      .catch(function () { return null; });
+  }
+
   function loadAir() {
     $("air").textContent = "Загрузка качества воздуха…";
     const url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + LAT + "&longitude=" + LON +
       "&current=us_aqi,pm2_5,pm10&timezone=" + encodeURIComponent(TZ);
-    return withTimeout(url, 8000)
-      .then((r) => { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
-      .then((d) => {
-        const c = d.current || {};
-        // Текущий час — то, чем дышим сейчас; суточное среднее Open-Meteo — справочно.
-        const now = aqiNow(c.pm2_5, c.pm10);
-        const daily = c.us_aqi == null ? null : Math.round(c.us_aqi);
-        const aqi = now == null ? daily : now;
-        const parts = [];
-        if (aqi != null) parts.push("AQI " + aqi + (now == null ? " за сутки" : " сейчас") + " (" + aqiLabel(aqi) + ")");
-        if (c.pm2_5 != null) parts.push("PM2.5 " + Math.round(c.pm2_5) + " мкг/\u2060м³");
-        if (c.pm10 != null) parts.push("PM10 " + Math.round(c.pm10) + " мкг/\u2060м³");
-        if (now != null && daily != null && Math.abs(daily - now) >= 5) parts.push("за сутки " + daily + " (" + aqiLabel(daily) + ")");
-        $("air").textContent = parts.length ? "Воздух: " + parts.join(", ") : "Качество воздуха: нет данных";
-        if (!forced) applyAir(aqi == null ? null : aqi);
-      })
-      .catch(() => {
+    const model = withTimeout(url, 8000)
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function (d) { return d.current || {}; })
+      .catch(function () { return null; });
+    return Promise.all([model, loadSensors()]).then(function (res) {
+      const c = res[0] || {};
+      const s = res[1];
+      // Текущий час — то, чем дышим сейчас; суточное среднее Open-Meteo — справочно.
+      const now = aqiNow(c.pm2_5, c.pm10);
+      const daily = c.us_aqi == null ? null : Math.round(c.us_aqi);
+      const aqi = now == null ? daily : now;
+      const parts = [];
+      if (aqi != null) parts.push("AQI " + aqi + (now == null ? " за сутки" : " сейчас") + " (" + aqiLabel(aqi) + ")");
+      const pm = [];
+      if (c.pm2_5 != null) pm.push("PM2.5 " + Math.round(c.pm2_5));
+      if (c.pm10 != null) pm.push("PM10 " + Math.round(c.pm10));
+      if (pm.length) parts.push(pm.join(", ") + " мкг/\u2060м³");
+      if (now != null && daily != null && Math.abs(daily - now) >= 5) parts.push("за сутки " + daily + " (" + aqiLabel(daily) + ")");
+      // Уличные датчики рядом: показываем только если модель отдала данные,
+      // иначе они и становятся основным источником.
+      if (s && s.aqi != null) {
+        const mark = "по датчикам " + s.aqi + " (" + s.n + " шт.)";
+        parts.push(aqi != null ? mark : "AQI " + s.aqi + " по датчикам (" + s.n + " шт.)");
+      }
+      if (parts.length) {
+        $("air").textContent = "Воздух: " + parts.join(" \u00b7 ");
+      } else {
         $("air").textContent = "Качество воздуха недоступно (погода выше между тем актуальна)";
-        if (!forced) applyAir(null);
-      });
+      }
+      if (!forced) applyAir(aqi == null ? (s ? s.aqi : null) : aqi);
+    });
   }
 
   function refreshAll() {
@@ -374,7 +419,7 @@
     $("status").textContent = "Открыто вне Telegram";
   }
   // Метка сборки: по ней видно, свежая ли версия открылась (кэш Telegram иначе не отличить).
-  const BUILD = "v6.15-21:05";
+  const BUILD = "v6.16-21:25";
   $("status").textContent += " · " + BUILD;
 
   // ---- пиксельные элементы в заголовке: луна / солнце ----
