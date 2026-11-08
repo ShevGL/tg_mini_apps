@@ -262,6 +262,30 @@
     return "Одежда: " + a;
   }
 
+  // ---- AQI по ТЕКУЩЕМУ часу (US EPA), а не по суточному среднему ----
+  // us_aqi у Open-Meteo считается от 24-часового среднего PM2.5, поэтому вечером,
+  // когда смог уже пришёл, он показывает "умеренно". Считаем сами по текущим PM2.5/PM10.
+  function epaPiece(c, lo, hi, il, ih) { return il + (ih - il) * (c - lo) / (hi - lo); }
+  function aqiFromPm25(x) {
+    if (x == null || isNaN(x)) return null;
+    const b = [[0, 12, 0, 50], [12.1, 35.4, 51, 100], [35.5, 55.4, 101, 150],
+               [55.5, 150.4, 151, 200], [150.5, 250.4, 201, 300], [250.5, 500.4, 301, 500]];
+    for (let i = 0; i < b.length; i++) if (x <= b[i][1]) return Math.round(epaPiece(x, b[i][0], b[i][1], b[i][2], b[i][3]));
+    return 500;
+  }
+  function aqiFromPm10(x) {
+    if (x == null || isNaN(x)) return null;
+    const b = [[0, 54, 0, 50], [55, 154, 51, 100], [155, 254, 101, 150], [255, 354, 151, 200],
+               [355, 424, 201, 300], [425, 604, 301, 500]];
+    for (let i = 0; i < b.length; i++) if (x <= b[i][1]) return Math.round(epaPiece(x, b[i][0], b[i][1], b[i][2], b[i][3]));
+    return 500;
+  }
+  function aqiNow(pm25, pm10) {
+    const a = aqiFromPm25(pm25), b = aqiFromPm10(pm10);
+    if (a == null && b == null) return null;
+    return Math.max(a == null ? 0 : a, b == null ? 0 : b);
+  }
+
   function aqiLabel(v) {
     if (v == null || isNaN(v)) return "нет данных";
     if (v <= 50) return "хороший";
@@ -306,13 +330,17 @@
       .then((r) => { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
       .then((d) => {
         const c = d.current || {};
-        const aqi = c.us_aqi == null ? NaN : Math.round(c.us_aqi);
+        // Текущий час — то, чем дышим сейчас; суточное среднее Open-Meteo — справочно.
+        const now = aqiNow(c.pm2_5, c.pm10);
+        const daily = c.us_aqi == null ? null : Math.round(c.us_aqi);
+        const aqi = now == null ? daily : now;
         const parts = [];
-        if (!isNaN(aqi)) parts.push("AQI " + aqi + " (" + aqiLabel(aqi) + ")");
+        if (aqi != null) parts.push("AQI " + aqi + (now == null ? " за сутки" : " сейчас") + " (" + aqiLabel(aqi) + ")");
         if (c.pm2_5 != null) parts.push("PM2.5 " + Math.round(c.pm2_5) + " мкг/\u2060м³");
         if (c.pm10 != null) parts.push("PM10 " + Math.round(c.pm10) + " мкг/\u2060м³");
+        if (now != null && daily != null && Math.abs(daily - now) >= 5) parts.push("за сутки " + daily + " (" + aqiLabel(daily) + ")");
         $("air").textContent = parts.length ? "Воздух: " + parts.join(", ") : "Качество воздуха: нет данных";
-        if (!forced) applyAir(isNaN(aqi) ? null : aqi);
+        if (!forced) applyAir(aqi == null ? null : aqi);
       })
       .catch(() => {
         $("air").textContent = "Качество воздуха недоступно (погода выше между тем актуальна)";
@@ -346,7 +374,7 @@
     $("status").textContent = "Открыто вне Telegram";
   }
   // Метка сборки: по ней видно, свежая ли версия открылась (кэш Telegram иначе не отличить).
-  const BUILD = "v6.14-09:15";
+  const BUILD = "v6.15-21:05";
   $("status").textContent += " · " + BUILD;
 
   // ---- пиксельные элементы в заголовке: луна / солнце ----
