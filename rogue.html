@@ -52,10 +52,11 @@
 
   /* ── игра ── */
   .hud {
-    display: flex; justify-content: space-between; align-items: baseline;
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
     font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
     margin: 0 0 6px; opacity: .8;
   }
+  .hud span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #stage { border: 2px solid var(--tg-theme-text-color, #e8e8e8); box-shadow: 4px 4px 0 var(--tg-theme-text-color, #e8e8e8); background: #0b0d12; }
   #game { display: block; width: 100%; height: auto; touch-action: none; }
   .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
@@ -676,7 +677,7 @@
     if (water / n > 0.22) return 'Берег';
     if (cliff / n > 0.12) return 'Скалы';
     if (tree / n > 0.30) return 'Лес';
-    if (moss / n > 0.35) return 'Мшистая пустошь';
+    if (moss / n > 0.35) return 'Низина';
     if (sand / n > 0.40) return 'Отмель';
     return 'Луг';
   }
