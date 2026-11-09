@@ -87,7 +87,7 @@
   </section>
 
   <section id="screen-game" class="screen">
-    <div class="hud"><span id="hud-loc">Зелёная пустошь</span><span id="hud-steps">шагов 0</span></div>
+    <div class="hud"><span id="hud-loc">Луг</span><span id="hud-steps">шагов 0</span></div>
     <div id="stage"><canvas id="game" width="240" height="176"></canvas></div>
     <div class="pad">
       <span class="void"></span><button data-dir="up" aria-label="вверх">▲</button><span class="void"></span>
@@ -116,8 +116,8 @@
   var CAM_RATE = 12;             // скорость плавной камеры (1/с)
   var CAM_LERP = 1 - Math.exp(-CAM_RATE * STEP / 1000); // эксп. сглаживание, независимо от fps
 
-  var GRASS = 0, TREE = 1, ROCK = 2, WATER = 3, SAND = 4, DIRT = 5, FIRE = 6, MOSS = 7;
-  var BLOCK = {}; BLOCK[TREE] = 1; BLOCK[ROCK] = 1; BLOCK[WATER] = 1; BLOCK[FIRE] = 1;
+  var GRASS = 0, MOSS = 1, TREE = 2, ROCK = 3, WATER = 4, SAND = 5, DIRT = 6, FIRE = 7, CLIFF = 8, RUIN = 9;
+  var BLOCK = {}; BLOCK[TREE] = 1; BLOCK[ROCK] = 1; BLOCK[WATER] = 1; BLOCK[FIRE] = 1; BLOCK[CLIFF] = 1; BLOCK[RUIN] = 1;
 
   var HEROES = [
     { id: 'warrior', name: 'Воин', tag: 'сила 5 · ловкость 3 · магия 1',
@@ -142,6 +142,19 @@
   function speckles(g, rng, count, w, h, color) {
     for (var i = 0; i < count; i++) px(g, (rng() * (TILE - w)) | 0, (rng() * (TILE - h)) | 0, w, h, color);
   }
+
+  // ── палитра карты ──
+  var PAL = {
+    grass: '#33703a', grassHi: '#438549', grassLo: '#2a5b31',
+    moss: '#2a5531', mossHi: '#356338', mossLo: '#20432a',
+    sand: '#c9a86a', sandHi: '#dcbe80', sandLo: '#b09154',
+    dirt: '#8a6a45', dirtHi: '#9e7d55', dirtLo: '#6a5036',
+    deep: '#17405f', water: '#1f4b78', waterHi: '#3c739c', foam: '#a8cbd9',
+    cliff: '#52585e', cliffHi: '#767c82', cliffLo: '#363b41',
+    rock: '#7d8288', rockHi: '#9aa0a6', rockLo: '#5c6167',
+    ruin: '#8b9189', ruinHi: '#aaafa7', ruinLo: '#5d635f',
+    wood: '#4a3320', woodHi: '#5f4329', ember: '#8a3f1e'
+  };
 
   // ── герой (рисуется на лету, он один) ──
   function drawHero(g, hero, ox, oy) {
@@ -189,63 +202,144 @@
   }
 
   // ── тайлы: статические варианты предрасчитываются один раз ──
-  function drawGrass(g, v) { px(g, 0, 0, TILE, TILE, '#2f6b35'); var r = vrng(v + 11);
-    speckles(g, r, 5, 2, 1, '#3a7d40'); speckles(g, r, 4, 1, 2, '#275c2e'); }
-  function drawMoss(g, v)  { px(g, 0, 0, TILE, TILE, '#28562c'); var r = vrng(v + 23);
-    speckles(g, r, 5, 3, 1, '#315f33'); speckles(g, r, 4, 1, 1, '#1f4525'); }
-  function drawDirt(g, v)  { px(g, 0, 0, TILE, TILE, '#7a5b3a'); var r = vrng(v + 37);
-    speckles(g, r, 4, 2, 1, '#8a6a45'); speckles(g, r, 4, 1, 1, '#634a2f'); }
-  function drawSand(g, v)  { px(g, 0, 0, TILE, TILE, '#c9a86a'); var r = vrng(v + 41);
-    speckles(g, r, 4, 2, 1, '#d8ba7d'); }
-  function drawTree(g) {
-    px(g, 0, 0, TILE, TILE, '#28562c');
-    px(g, 7, 10, 2, 5, '#4a3320');
-    px(g, 3, 2, 10, 9, '#1f4a26');
-    px(g, 4, 1, 8, 2, '#2b6331');
-    px(g, 5, 4, 3, 2, '#2b6331');
-    px(g, 11, 6, 1, 3, '#173a1e');
+  function drawGrass(g, v) {
+    px(g, 0, 0, TILE, TILE, PAL.grass);
+    var r = vrng(v * 97 + 11);
+    speckles(g, r, 4, 2, 1, PAL.grassHi);
+    speckles(g, r, 3, 1, 2, PAL.grassLo);
+    var bx = 1 + ((r() * 12) | 0), by = 2 + ((r() * 10) | 0);
+    px(g, bx, by, 1, 3, PAL.grassHi);
+    px(g, bx + 1, by + 1, 1, 1, PAL.grassLo);
+    if (v % 2) px(g, (r() * 14) | 0, (r() * 13) | 0, 1, 1, '#4e9450');
+  }
+  function drawMoss(g, v) {
+    px(g, 0, 0, TILE, TILE, PAL.moss);
+    var r = vrng(v * 53 + 23);
+    speckles(g, r, 5, 3, 1, PAL.mossHi);
+    speckles(g, r, 4, 1, 1, PAL.mossLo);
+    px(g, 2 + ((r() * 10) | 0), 3 + ((r() * 8) | 0), 2, 1, '#3f7a48');
+  }
+  function drawSand(g, v) {
+    px(g, 0, 0, TILE, TILE, PAL.sand);
+    var r = vrng(v * 71 + 41);
+    speckles(g, r, 4, 2, 1, PAL.sandHi);
+    speckles(g, r, 3, 1, 1, PAL.sandLo);
+    var y0 = 3 + ((r() * 9) | 0);
+    px(g, 2, y0, 5, 1, PAL.sandHi);
+    px(g, 9, y0 + 4, 4, 1, PAL.sandLo);
+  }
+  function drawDirt(g, v) {
+    px(g, 0, 0, TILE, TILE, PAL.dirt);
+    var r = vrng(v * 89 + 37);
+    speckles(g, r, 4, 2, 1, PAL.dirtHi);
+    speckles(g, r, 4, 1, 1, PAL.dirtLo);
+    px(g, 3 + ((r() * 8) | 0), 9 + ((r() * 4) | 0), 2, 1, '#b9a07c');
+  }
+  function drawTree(g, v) {
+    drawGrass(g, v + 2);
+    px(g, 7, 10, 3, 5, PAL.wood);
+    px(g, 7, 10, 1, 5, PAL.woodHi);
+    px(g, 6, 14, 5, 1, '#332314');
+    px(g, 2, 4, 12, 7, '#1c4723');          // крона, нижний слой
+    px(g, 3, 2, 10, 4, '#245c2c');
+    px(g, 4, 1, 8, 2, '#2b6a33');
+    px(g, 5, 1, 4, 1, '#3d8244');
+    px(g, 3, 6, 4, 3, '#22552a');
+    px(g, 10, 7, 3, 3, '#173b1d');
+    px(g, 9, 4, 2, 2, '#2b6a33');
+    px(g, 2, 9, 11, 2, '#143318');          // тень под кроной
+    if (v === 1) { px(g, 6, 5, 1, 1, '#d9b44a'); px(g, 11, 6, 1, 1, '#d9b44a'); }
+    if (v === 2) { px(g, 4, 7, 2, 1, '#3d8244'); px(g, 8, 8, 1, 1, '#d9b44a'); }
   }
   function drawRock(g, v) {
-    px(g, 0, 0, TILE, TILE, '#2f6b35');
-    px(g, 3, 4, 10, 8, '#7d8288');
-    px(g, 4, 3, 8, 2, '#9aa0a6');
-    px(g, 5, 9, 6, 3, '#5f6469');
+    drawGrass(g, v + 4);
+    px(g, 3, 5, 10, 8, PAL.rock);
+    px(g, 4, 4, 8, 2, PAL.rockHi);
+    px(g, 5, 6, 4, 3, '#8d9399');
+    px(g, 4, 11, 8, 2, PAL.rockLo);
+    px(g, 11, 7, 2, 4, '#71777d');
+    px(g, 2, 12, 3, 1, '#3f6b45');
   }
-  function drawWaterBase(g) {
-    px(g, 0, 0, TILE, TILE, '#1f4b78');
-    px(g, 2, 4, 6, 1, '#2a5f92');
-    px(g, 8, 10, 5, 1, '#244f80');
+  function drawCliff(g, v) {
+    px(g, 0, 0, TILE, TILE, '#3f444a');
+    px(g, 0, 0, TILE, 2, PAL.cliffHi);
+    px(g, 0, 2, TILE, 2, PAL.cliff);
+    px(g, 2, 4, 5, 5, '#4b5157');
+    px(g, 8, 6, 6, 5, '#4b5157');
+    px(g, 3, 12, 4, 2, PAL.cliffLo);
+    px(g, 9, 12, 6, 3, PAL.cliffLo);
+    px(g, 4, 5, 2, 1, '#5d6369');
+    px(g, 11, 7, 2, 1, '#5d6369');
+    if (v === 1) px(g, 6, 8, 2, 6, PAL.cliffLo);
   }
-  function drawWaterShimmer(g, f) {   // оверлей, прозрачный фон
-    var ys = [8, 6, 10], xs = [4, 7, 2];
-    px(g, xs[f], ys[f], 4, 1, '#34719f');
-    px(g, (xs[f] + 8) % 13, (ys[f] + 3) % 14, 4, 1, '#34719f');
+  function drawRuin(g, v) {
+    drawGrass(g, v + 6);
+    px(g, 1, 3, 14, 11, PAL.ruinLo);
+    px(g, 2, 4, 12, 9, PAL.ruin);
+    px(g, 3, 5, 4, 3, PAL.ruinHi);
+    px(g, 9, 8, 4, 2, PAL.ruinHi);
+    px(g, 2, 11, 12, 2, PAL.ruinLo);
+    px(g, 4, 10, 2, 1, '#3f6b45');
+    px(g, 11, 6, 2, 1, '#3f6b45');
+    if (v === 2) px(g, 6, 3, 2, 13, PAL.ruinLo);
+  }
+  function drawWaterDeep(g) {
+    px(g, 0, 0, TILE, TILE, PAL.deep);
+    px(g, 2, 5, 6, 1, '#1d4c6d');
+    px(g, 8, 11, 5, 1, '#123650');
+  }
+  function drawWaterMid(g) {
+    px(g, 0, 0, TILE, TILE, PAL.water);
+    px(g, 3, 4, 5, 1, '#27608f');
+    px(g, 9, 9, 4, 1, '#1a4468');
   }
   function drawFireBase(g) {
-    px(g, 0, 0, TILE, TILE, '#6b4a2a');
-    px(g, 3, 10, 10, 2, '#4a3320');
-  }
-  function drawFireFlame(g, f) {      // оверлей, прозрачный фон
-    var dy = [0, 1, 0][f];
-    px(g, 4, 6 - dy, 3, 4, '#b5502a');
-    px(g, 8, 5 - dy, 3, 5, '#b5502a');
-    px(g, 6, 2 - dy, 3, 6, '#e07b2e');
-    px(g, 7, 4 - dy, 1, 3, '#f2c14a');
+    px(g, 0, 0, TILE, TILE, PAL.dirt);
+    px(g, 2, 3, 2, 2, PAL.rock);  px(g, 12, 4, 2, 2, PAL.rock);
+    px(g, 3, 11, 2, 2, PAL.rockLo); px(g, 11, 11, 2, 2, PAL.rock);
+    px(g, 7, 12, 2, 2, PAL.rockLo);
+    px(g, 5, 7, 6, 4, '#33251a');
+    px(g, 4, 8, 8, 2, PAL.wood);
+    px(g, 5, 7, 3, 1, PAL.woodHi);
+    px(g, 8, 9, 4, 1, PAL.ember);
   }
 
   // атлас вариантов: code -> [canvas,...]
   var tileVariants = {};
-  tileVariants[GRASS] = [0, 1, 2, 3].map(function (v) { return buildTile(drawGrass, v); });
+  tileVariants[GRASS] = [0, 1, 2, 3, 4, 5].map(function (v) { return buildTile(drawGrass, v); });
   tileVariants[MOSS]  = [0, 1, 2, 3].map(function (v) { return buildTile(drawMoss, v); });
+  tileVariants[SAND]  = [0, 1, 2].map(function (v) { return buildTile(drawSand, v); });
   tileVariants[DIRT]  = [0, 1, 2, 3].map(function (v) { return buildTile(drawDirt, v); });
-  tileVariants[SAND]  = [0, 1].map(function (v) { return buildTile(drawSand, v); });
-  tileVariants[TREE]  = [buildTile(drawTree, 0)];
-  tileVariants[ROCK]  = [buildTile(drawRock, 0), buildTile(drawRock, 1)];
+  tileVariants[TREE]  = [0, 1, 2].map(function (v) { return buildTile(drawTree, v); });
+  tileVariants[ROCK]  = [0, 1, 2].map(function (v) { return buildTile(drawRock, v); });
+  tileVariants[CLIFF] = [0, 1, 2].map(function (v) { return buildTile(drawCliff, v); });
+  tileVariants[RUIN]  = [0, 1, 2].map(function (v) { return buildTile(drawRuin, v); });
 
-  var waterBase = buildTile(drawWaterBase, 0);
+  var waterDeep = buildTile(drawWaterDeep, 0);
+  var waterMid = buildTile(drawWaterMid, 0);
   var fireBase = buildTile(drawFireBase, 0);
-  var waterFrames = [0, 1, 2].map(function (f) { return buildTile(drawWaterShimmer, f); });
-  var fireFrames = [0, 1, 2].map(function (f) { return buildTile(drawFireFlame, f); });
+
+  // блики на воде — прозрачный оверлей, 3 кадра
+  var waterFrames = [0, 1, 2].map(function (f) {
+    var c = makeCanvas(TILE, TILE), g = ctx2d(c);
+    var dashes = [[3, 5, 5], [7, 8, 4], [2, 11, 5], [9, 3, 3]];
+    for (var i = 0; i < dashes.length; i++) {
+      var d = dashes[(i + f) % dashes.length];
+      px(g, d[0], d[1], d[2], 1, PAL.waterHi);
+    }
+    return c;
+  });
+  // пламя — прозрачный оверлей, 3 кадра
+  var fireFrames = [0, 1, 2].map(function (f) {
+    var c = makeCanvas(TILE, TILE), g = ctx2d(c);
+    var dy = [0, 1, 0][f], dx = [0, 0, 1][f];
+    px(g, 5 + dx, 7 - dy, 3, 4, '#b5502a');
+    px(g, 8, 6 - dy, 3, 5, '#b5502a');
+    px(g, 6, 4 - dy, 3, 5, '#e07b2e');
+    px(g, 7, 2 - dy, 2, 4, '#f2c14a');
+    px(g, 7 + dx, 6 - dy, 1, 2, '#ffe89a');
+    return c;
+  });
 
   // ── генерация карты ──
   function mulberry32(a) {
@@ -256,70 +350,202 @@
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
-  function hash2(x, y) { var h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return (h ^ (h >> 16)) >>> 0; }
+  function hashU(x, y) {
+    var h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+  function hash01(x, y) { return hashU(x, y) / 4294967296; }
+  function fade(t) { return t * t * (3 - 2 * t); }
+  function noise2(seed, scale, x, y) {
+    var fx = x / scale + seed * 17.3, fy = y / scale + seed * 29.7;
+    var x0 = Math.floor(fx), y0 = Math.floor(fy);
+    var tx = fade(fx - x0), ty = fade(fy - y0);
+    var s = seed * 101;
+    var v00 = hash01(x0 + s, y0 - s), v10 = hash01(x0 + 1 + s, y0 - s);
+    var v01 = hash01(x0 + s, y0 + 1 - s), v11 = hash01(x0 + 1 + s, y0 + 1 - s);
+    var a = v00 + (v10 - v00) * tx, b = v01 + (v11 - v01) * tx;
+    return a + (b - a) * ty;
+  }
+  function inb(x, y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
+  function near(t, x, y, code, r) {
+    for (var j = -r; j <= r; j++) for (var k = -r; k <= r; k++) {
+      if (k === 0 && j === 0) continue;
+      var nx = x + k, ny = y + j;
+      if (!inb(nx, ny)) continue;
+      if (t[ny][nx] === code) return true;
+    }
+    return false;
+  }
+  function isWaterTile(t, x, y) { return !inb(x, y) || t[y][x] === WATER; }
+  function free(t, x, y) { return inb(x, y) && !BLOCK[t[y][x]]; }
+
+  var SEED = 20261109;
 
   function makeMap() {
-    var rnd = mulberry32(20261107);
-    var m = [], x, y, i;
-    for (y = 0; y < MH; y++) { m[y] = []; for (x = 0; x < MW; x++) m[y][x] = GRASS; }
-    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) if (rnd() < 0.18) m[y][x] = MOSS;
+    var m = [], x, y;
+    for (y = 0; y < MH; y++) {
+      m[y] = [];
+      for (x = 0; x < MW; x++) {
+        var e = 0.55 * noise2(1, 9, x, y) + 0.30 * noise2(2, 4.7, x, y) + 0.15 * noise2(3, 2.3, x, y);
+        var mo = noise2(4, 6.5, x, y);
+        var code;
+        if (e < 0.375) code = WATER;
+        else if (e < 0.44) code = SAND;
+        else if (e > 0.70) code = CLIFF;
+        else if (e > 0.65) code = ROCK;
+        else code = mo > 0.56 ? MOSS : GRASS;
+        m[y][x] = code;
+      }
+    }
 
-    var px0 = 6 + Math.floor(rnd() * 4), py0 = 14 + Math.floor(rnd() * 5), rr = 4;
+    // песчаная кромка вокруг воды
     for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
-      var dx = (x - px0) / (rr + 1), dy = (y - py0) / (rr - 1), d = dx * dx + dy * dy;
-      if (d <= 1) m[y][x] = WATER; else if (d <= 1.9) m[y][x] = SAND;
+      var t0 = m[y][x];
+      if (t0 !== GRASS && t0 !== MOSS && t0 !== TREE) continue;
+      if (near(m, x, y, WATER, 1)) m[y][x] = SAND;
     }
 
-    var ty = 12;
-    for (x = 0; x < MW; x++) {
-      ty += (rnd() < 0.35) ? (rnd() < 0.5 ? -1 : 1) : 0;
-      if (ty < 4) ty = 4; if (ty > MH - 5) ty = MH - 5;
-      for (i = 0; i < 2; i++) {
-        var yy = ty + i;
-        if (yy > 0 && yy < MH - 1 && m[yy][x] !== WATER) m[yy][x] = DIRT;
-      }
-    }
+    var rnd = mulberry32(SEED);
 
-    for (i = 0; i < 6; i++) {
-      var cx = 2 + Math.floor(rnd() * (MW - 4)), cy = 2 + Math.floor(rnd() * (MH - 4)), cr = 2 + Math.floor(rnd() * 2);
-      for (y = cy - cr; y <= cy + cr; y++) for (x = cx - cr; x <= cx + cr; x++) {
-        if (x < 1 || y < 1 || x >= MW - 1 || y >= MH - 1) continue;
-        if (m[y][x] === WATER || m[y][x] === SAND || m[y][x] === DIRT) continue;
-        if (rnd() < 0.68) m[y][x] = TREE;
-      }
-    }
-
-    for (i = 0; i < 14; i++) {
-      x = 1 + Math.floor(rnd() * (MW - 2)); y = 1 + Math.floor(rnd() * (MH - 2));
-      if (m[y][x] === GRASS || m[y][x] === MOSS) m[y][x] = ROCK;
-    }
-
-    for (x = 0; x < MW; x++) { m[0][x] = TREE; m[MH - 1][x] = TREE; }
-    for (y = 0; y < MH; y++) { m[y][0] = TREE; m[y][MW - 1] = TREE; }
-
-    var fx = 8, fy = 12, best = 1e9;
+    // лес: пятна по шуму влажности, не сплошная стена
     for (y = 1; y < MH - 1; y++) for (x = 1; x < MW - 1; x++) {
-      if (m[y][x] !== DIRT) continue;
-      var dd = (x - MW / 2) * (x - MW / 2) + (y - MH / 2) * (y - MH / 2);
-      if (dd < best) { best = dd; fx = x; fy = y; }
+      if (m[y][x] !== GRASS && m[y][x] !== MOSS) continue;
+      var d = noise2(5, 6, x, y);
+      var p = (d - 0.52) * 1.4;
+      if (rnd() < 0.05 + Math.max(0, p) * 0.85) m[y][x] = TREE;
+    }
+
+    // руины: стены с проёмами и щербатыми углами
+    var ra = pickArea(m, MW - 8, 5, 5, 4);
+    var rx = ra.x, ry = ra.y;
+    for (y = ry; y < ry + 4; y++) for (x = rx; x < rx + 5; x++) {
+      var ex = (x === rx || x === rx + 4), ey = (y === ry || y === ry + 3);
+      m[y][x] = (ex || ey) ? RUIN : DIRT;
+    }
+    m[ry + 3][rx + 2] = DIRT;                 // вход
+    m[ry][rx] = ROCK;                          // обвал
+    m[ry][rx + 4] = GRASS;
+    m[ry + 1][rx + 4] = RUIN;
+
+    // поляна с костром
+    var fa = pickArea(m, Math.round(MW * 0.45), Math.round(MH * 0.6), 5, 5);
+    var fx = fa.x + 2, fy = fa.y + 2;
+    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
+      var dd = Math.hypot(x - fx, y - fy);
+      if (dd < 1.7) m[y][x] = DIRT;
+      else if (dd < 3.6 && (m[y][x] === TREE || m[y][x] === ROCK)) m[y][x] = (dd < 2.8 ? GRASS : MOSS);
     }
     m[fy][fx] = FIRE;
 
-    var free = function (a, b) {
-      return a > 0 && b > 0 && a < MW - 1 && b < MH - 1 && !BLOCK[m[b][a]];
-    };
-    var sx = fx, sy = fy;
-    if (free(fx - 1, fy)) sx = fx - 1;
-    else if (free(fx, fy + 1)) sy = fy + 1;
-    else {
-      var bestD = 1e9;
-      for (y = 1; y < MH - 1; y++) for (x = 1; x < MW - 1; x++) {
-        if (!free(x, y)) continue;
-        var d2 = (x - fx) * (x - fx) + (y - fy) * (y - fy);
-        if (d2 < bestD) { bestD = d2; sx = x; sy = y; }
+    // старт — свободное место в низине слева
+    var sa = pickArea(m, 5, MH - 7, 3, 3);
+    var sx = sa.x + 1, sy = sa.y + 1;
+    for (y = sy - 1; y <= sy + 1; y++) for (x = sx - 1; x <= sx + 1; x++) {
+      if (inb(x, y) && (m[y][x] === TREE || m[y][x] === ROCK)) m[y][x] = GRASS;
+    }
+
+    // тропа: старт → костёр → руины
+    carve(m, sx, sy, fx + 3, fy, rnd);
+    carve(m, fx + 3, fy, rx + 2, ry + 3, rnd);
+
+    // рамка: непроходимая опушка
+    for (x = 0; x < MW; x++) {
+      m[0][x] = hashU(x, 0) % 5 === 0 ? ROCK : TREE;
+      m[MH - 1][x] = hashU(x, MH - 1) % 5 === 0 ? ROCK : TREE;
+    }
+    for (y = 0; y < MH; y++) {
+      m[y][0] = hashU(0, y) % 5 === 0 ? ROCK : TREE;
+      m[y][MW - 1] = hashU(MW - 1, y) % 5 === 0 ? ROCK : TREE;
+    }
+
+    // связность: если костёр отрезан — прорубаем проход
+    var seen = reach(m, sx, sy);
+    if (!seen.geo[fy][fx] && !neighbourReached(seen.geo, fx, fy)) {
+      carveForce(m, sx, sy, fx, fy);
+      m[fy][fx] = FIRE;
+      seen = reach(m, sx, sy);
+    }
+
+    return { tiles: m, start: { x: sx, y: sy }, fire: { x: fx, y: fy }, ruins: { x: rx, y: ry } };
+  }
+
+  // выбирает левый верхний угол площадки w×h: больше свободных тайлов и ближе к желаемому месту
+  function pickArea(m, prefX, prefY, w, h) {
+    var best = { x: 2, y: 2, score: -1e9 };
+    for (var yy = 2; yy <= MH - h - 2; yy++) {
+      for (var xx = 2; xx <= MW - w - 2; xx++) {
+        var sc = 0;
+        for (var j = 0; j < h; j++) for (var k = 0; k < w; k++) {
+          var t = m[yy + j][xx + k];
+          if (t === GRASS || t === MOSS || t === DIRT) sc += 1;
+          else if (t === TREE || t === ROCK) sc += 0.15;
+          else sc -= 0.7;
+        }
+        sc -= Math.abs(xx - prefX) * 0.35 + Math.abs(yy - prefY) * 0.35;
+        if (sc > best.score) best = { x: xx, y: yy, score: sc };
       }
     }
-    return { tiles: m, start: { x: sx, y: sy }, fire: { x: fx, y: fy } };
+    return best;
+  }
+
+  // прокладывает тропу «лесенкой», не заходя в воду и стены
+  function carve(m, ax, ay, bx, by, rnd) {
+    var x = ax, y = ay, guard = 0;
+    while ((x !== bx || y !== by) && guard++ < 400) {
+      var t = m[y][x];
+      if (t !== WATER && t !== FIRE && t !== RUIN && t !== CLIFF) m[y][x] = DIRT;
+      var dx = bx - x, dy = by - y;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        if (dx !== 0) x += dx > 0 ? 1 : -1;
+        else if (dy !== 0) y += dy > 0 ? 1 : -1;
+      } else {
+        y += dy > 0 ? 1 : -1;
+      }
+      if (rnd() < 0.35) {                       // иногда расширяем тропу
+        var wx = x, wy = y + 1;
+        if (inb(wx, wy) && (m[wy][wx] === GRASS || m[wy][wx] === MOSS)) m[wy][wx] = DIRT;
+      }
+    }
+  }
+
+  // аварийный проход напрямую, сносит всё на пути
+  function carveForce(m, ax, ay, bx, by) {
+    var x = ax, y = ay, guard = 0;
+    while ((x !== bx || y !== by) && guard++ < 400) {
+      if (m[y][x] === WATER || m[y][x] === CLIFF) m[y][x] = DIRT;
+      else if (m[y][x] === TREE || m[y][x] === ROCK || m[y][x] === RUIN) m[y][x] = DIRT;
+      var dx = bx - x, dy = by - y;
+      if (Math.abs(dx) >= Math.abs(dy)) { if (dx !== 0) x += dx > 0 ? 1 : -1; else y += dy > 0 ? 1 : -1; }
+      else y += dy > 0 ? 1 : -1;
+    }
+    if (m[by][bx] === WATER || m[by][bx] === CLIFF) m[by][bx] = DIRT;
+  }
+
+  function reach(m, sx, sy) {
+    var geo = [], qx = [], qy = [], count = 0;
+    for (var y = 0; y < MH; y++) { geo[y] = []; for (var x = 0; x < MW; x++) geo[y][x] = 0; }
+    if (!inb(sx, sy)) return { geo: geo, count: 0 };
+    geo[sy][sx] = 1; qx.push(sx); qy.push(sy);
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (qx.length) {
+      var cx = qx.pop(), cy = qy.pop();
+      count++;
+      for (var i = 0; i < 4; i++) {
+        var nx = cx + dirs[i][0], ny = cy + dirs[i][1];
+        if (!inb(nx, ny) || geo[ny][nx] || BLOCK[m[ny][nx]]) continue;
+        geo[ny][nx] = 1; qx.push(nx); qy.push(ny);
+      }
+    }
+    return { geo: geo, count: count };
+  }
+  function neighbourReached(geo, x, y) {
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (var i = 0; i < 4; i++) {
+      var nx = x + dirs[i][0], ny = y + dirs[i][1];
+      if (inb(nx, ny) && geo[ny][nx]) return true;
+    }
+    return false;
   }
 
   var map = makeMap();
@@ -328,14 +554,103 @@
   var ground = makeCanvas(MW * TILE, MH * TILE);
   var gg = ctx2d(ground);
   var waterTiles = [], fireTiles = [];
+
   (function () {
-    for (var y = 0; y < MH; y++) for (var x = 0; x < MW; x++) {
-      var code = map.tiles[y][x], c;
-      if (code === WATER) { c = waterBase; waterTiles.push({ x: x, y: y }); }
-      else if (code === FIRE) { c = fireBase; fireTiles.push({ x: x, y: y }); }
-      else c = tileVariants[code][hash2(x, y) % tileVariants[code].length];
+    var x, y, code, c, arr;
+    // 1) базовые тайлы
+    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
+      code = map.tiles[y][x];
+      if (code === WATER) {
+        c = near(map.tiles, x, y, SAND, 1) ? waterMid : waterDeep;
+        waterTiles.push({ x: x, y: y });
+      } else if (code === FIRE) {
+        c = fireBase; fireTiles.push({ x: x, y: y });
+      } else {
+        arr = tileVariants[code];
+        c = arr[hashU(x, y) % arr.length];
+      }
       gg.drawImage(c, x * TILE, y * TILE);
+      if (code === WATER) drawFoam(gg, x, y);
     }
+    // 2) тени от деревьев, скал и обрывов
+    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
+      var t = map.tiles[y][x];
+      if (t === TREE) { gg.fillStyle = 'rgba(0,0,0,0.20)'; gg.fillRect(x * TILE + 4, y * TILE + 12, 11, 4); }
+      else if (t === ROCK) { gg.fillStyle = 'rgba(0,0,0,0.18)'; gg.fillRect(x * TILE + 5, y * TILE + 13, 9, 3); }
+      else if (t === CLIFF) { gg.fillStyle = 'rgba(0,0,0,0.26)'; gg.fillRect(x * TILE, y * TILE + TILE, TILE, 3); }
+      else if (t === RUIN) { gg.fillStyle = 'rgba(0,0,0,0.18)'; gg.fillRect(x * TILE + 3, y * TILE + 13, 10, 3); }
+    }
+    // 3) мелкий декор
+    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
+      var t2 = map.tiles[y][x];
+      if (t2 === WATER || t2 === TREE || t2 === CLIFF || t2 === RUIN || t2 === FIRE) continue;
+      drawDecor(gg, x, y, t2, hashU(x + 7, y + 13));
+    }
+  })();
+
+  function drawFoam(g, x, y) {
+    var t = map.tiles, ox = x * TILE, oy = y * TILE;
+    var up = !isWaterTile(t, x, y - 1), dn = !isWaterTile(t, x, y + 1);
+    var lf = !isWaterTile(t, x - 1, y), rt = !isWaterTile(t, x + 1, y);
+    if (up) { px(g, ox, oy, TILE, 2, PAL.foam); px(g, ox, oy + 2, TILE, 1, '#2a5f8c'); }
+    if (dn) { px(g, ox, oy + TILE - 2, TILE, 1, PAL.foam); px(g, ox, oy + TILE - 3, TILE, 1, '#2a5f8c'); }
+    if (lf) { px(g, ox, oy, 2, TILE, PAL.foam); px(g, ox + 2, oy, 1, TILE, '#2a5f8c'); }
+    if (rt) { px(g, ox + TILE - 2, oy, 1, TILE, PAL.foam); px(g, ox + TILE - 3, oy, 1, TILE, '#2a5f8c'); }
+  }
+
+  function drawDecor(g, x, y, code, h) {
+    var ox = x * TILE, oy = y * TILE;
+    var r = (h % 1000) / 1000;
+    var kind = (h >>> 10) % 12;
+    var dx = ((h >>> 3) % 5) + 2, dy = ((h >>> 9) % 4) + 3;
+
+    if (code === SAND) {
+      if (r < 0.30) px(g, ox + dx, oy + dy + 3, 2, 1, PAL.sandLo);
+      else if (r < 0.38) px(g, ox + dx, oy + dy, 4, 1, '#b9d5de');
+      return;
+    }
+    if (code === DIRT) {
+      if (r < 0.35) px(g, ox + dx, oy + dy + 2, 2, 1, '#b9a07c');
+      else if (r < 0.45) px(g, ox + dx + 3, oy + dy, 1, 1, '#a89a86');
+      return;
+    }
+    // трава и мох
+    if (kind === 0) {                                  // цветок
+      px(g, ox + dx + 3, oy + dy + 1, 1, 2, PAL.grassLo);
+      px(g, ox + dx + 3, oy + dy, 1, 1, r < 0.6 ? '#e8d06a' : '#d8a94a');
+    } else if (kind === 1 && code === MOSS) {           // гриб
+      px(g, ox + dx + 3, oy + dy + 1, 1, 2, '#d8cbb0');
+      px(g, ox + dx + 2, oy + dy, 3, 1, '#b24a3a');
+    } else if (kind === 2) {                            // камешек
+      px(g, ox + dx + 2, oy + dy + 2, 2, 1, '#8d9399');
+    } else if (kind === 3) {                            // кустик
+      px(g, ox + dx + 2, oy + dy + 1, 3, 2, '#2f6b35');
+      px(g, ox + dx + 3, oy + dy, 2, 1, '#3d8244');
+    } else if (kind === 4 && r < 0.22) {                // кости
+      px(g, ox + dx + 2, oy + dy + 2, 3, 1, '#d9d3c4');
+      px(g, ox + dx + 2, oy + dy + 1, 1, 1, '#d9d3c4');
+    }
+  }
+
+  // ── свет костра и виньетка ──
+  var LIGHT_R = 5 * TILE;
+  var lightCv = makeCanvas(LIGHT_R * 2, LIGHT_R * 2);
+  (function () {
+    var g = lightCv.getContext('2d');
+    var gr = g.createRadialGradient(LIGHT_R, LIGHT_R, 2, LIGHT_R, LIGHT_R, LIGHT_R);
+    gr.addColorStop(0, 'rgba(255,198,124,0.60)');
+    gr.addColorStop(0.42, 'rgba(255,172,92,0.24)');
+    gr.addColorStop(1, 'rgba(255,150,70,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, LIGHT_R * 2, LIGHT_R * 2);
+  })();
+  var vignette = makeCanvas(VW * TILE, VH * TILE);
+  (function () {
+    var g = vignette.getContext('2d');
+    var cx = VW * TILE / 2, cy = VH * TILE / 2;
+    var gr = g.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.45, cx, cy, Math.max(cx, cy) * 1.15);
+    gr.addColorStop(0, 'rgba(0,0,0,0)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.42)');
+    g.fillStyle = gr; g.fillRect(0, 0, VW * TILE, VH * TILE);
   })();
 
   // ── состояние ──
@@ -344,6 +659,27 @@
   var camX = 0, camY = 0, prevCamX = 0, prevCamY = 0;
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  function regionName(x, y) {
+    var t = map.tiles, ci = Math.round(x), cj = Math.round(y);
+    var water = 0, cliff = 0, tree = 0, moss = 0, sand = 0, n = 0;
+    for (var j = -3; j <= 3; j++) for (var k = -3; k <= 3; k++) {
+      var nx = ci + k, ny = cj + j;
+      if (!inb(nx, ny)) continue;
+      var v = t[ny][nx]; n++;
+      if (v === WATER) water++;
+      else if (v === CLIFF) cliff++;
+      else if (v === TREE) tree++;
+      else if (v === MOSS) moss++;
+      else if (v === SAND) sand++;
+    }
+    if (water / n > 0.22) return 'Берег';
+    if (cliff / n > 0.12) return 'Скалы';
+    if (tree / n > 0.30) return 'Лес';
+    if (moss / n > 0.35) return 'Мшистая пустошь';
+    if (sand / n > 0.40) return 'Отмель';
+    return 'Луг';
+  }
 
   // ── камера + движение: один фиксированный шаг ──
   function update() {
@@ -392,11 +728,24 @@
       ctx.drawImage(fireFrames[ff], sx, sy);
     }
 
+    // тёплый свет от костра
+    var fl = 0.86 + 0.14 * Math.sin(now / 140) + 0.06 * Math.sin(now / 47);
+    var lx = map.fire.x * TILE + TILE / 2 - ox, ly = map.fire.y * TILE + TILE / 2 - oy;
+    if (lx > -LIGHT_R - TILE && ly > -LIGHT_R - TILE && lx < VW * TILE + LIGHT_R && ly < VH * TILE + LIGHT_R) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.85 * fl;
+      ctx.drawImage(lightCv, lx - LIGHT_R, ly - LIGHT_R);
+      ctx.restore();
+    }
+
     if (hero) {
       var hx = prevHeroX + (heroX - prevHeroX) * alpha;
       var hy = prevHeroY + (heroY - prevHeroY) * alpha;
       drawHero(ctx, hero, Math.round(hx * TILE - ox), Math.round(hy * TILE - oy) + (moving ? -1 : 0));
     }
+
+    ctx.drawImage(vignette, 0, 0);
   }
 
   // ── цикл: фиксированный шаг + рендер с интерполяцией (гафферовский паттерн) ──
@@ -408,8 +757,7 @@
     var dt = Math.min(100, now - lastTime); // защита от «спирали смерти» после сворачивания
     lastTime = now;
     acc += dt;
-    var stepped = false;
-    while (acc >= STEP) { update(); acc -= STEP; stepped = true; }
+    while (acc >= STEP) { update(); acc -= STEP; }
     render(now, acc / STEP);
   }
 
@@ -432,6 +780,7 @@
     }
     tx = nx; ty = ny; moving = true; steps++;
     document.getElementById('hud-steps').textContent = 'шагов ' + steps;
+    document.getElementById('hud-loc').textContent = regionName(nx, ny);
   }
 
   // ── экраны ──
@@ -445,6 +794,7 @@
     prevCamX = camX; prevCamY = camY;
     lastTime = 0; acc = 0;
     document.getElementById('hud-steps').textContent = 'шагов 0';
+    document.getElementById('hud-loc').textContent = regionName(heroX, heroY);
     document.getElementById('screen-select').classList.remove('on');
     document.getElementById('screen-game').classList.add('on');
     try { localStorage.setItem('rogue_hero', h.id); } catch (e) {}
