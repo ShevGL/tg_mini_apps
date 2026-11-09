@@ -595,8 +595,9 @@ function renderRoomBg(r) {
       if (r.tiles[oy][ox] !== 2) continue;
       var bx = ox * T, by = oy * T;
       g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(bx + 3, by + 6, 28, 26);
-      g.fillStyle = '#2b3547'; g.fillRect(bx + 3, by + 2, 26, 28);
-      g.fillStyle = '#39465c'; g.fillRect(bx + 3, by + 2, 26, 4);
+      g.fillStyle = '#38465e'; g.fillRect(bx + 3, by + 2, 26, 28);
+      g.fillStyle = '#4d5d79'; g.fillRect(bx + 3, by + 2, 26, 4);
+      g.fillStyle = 'rgba(120,160,210,0.18)'; g.fillRect(bx + 3, by + 2, 1, 28);
       g.fillStyle = '#1d2532'; g.fillRect(bx + 6, by + 9, 20, 3);
       g.fillRect(bx + 6, by + 15, 20, 3);
       g.fillRect(bx + 6, by + 21, 20, 3);
@@ -866,6 +867,12 @@ function drawHud() {
     if (i < 4 && game.rooms[i] && game.rooms[i].cleared) {
       ctx.fillStyle = 'rgba(99,216,255,0.35)'; ctx.fillRect(x + 9, my + 4, 2, 1);
     }
+  }
+
+  if (game.room && game.room.boss && game.room.boss.hp > 0) {
+    var bh = game.room.boss;
+    ctx.fillStyle = 'rgba(255,90,138,0.20)'; ctx.fillRect(0, 57, W, 4);
+    ctx.fillStyle = '#ff5a8a'; ctx.fillRect(0, 57, Math.round(W * clamp(bh.hp / bh.maxHp, 0, 1)), 4);
   }
 
   /* шкала искажения */
@@ -1249,6 +1256,12 @@ function draw() {
     else if (e.type === 'sector') drawSector(e);
     else if (e.type === 'bot') drawBot(e);
     else drawVirus(e);
+    if (e.kind !== 'boss' && e.hp < e.maxHp) {
+      var bw = 20, bx = e.x - bw / 2, by = e.y - e.r - 10;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 4);
+      ctx.fillStyle = '#ff5a5a'; ctx.fillRect(bx, by, bw, 2);
+      ctx.fillStyle = '#7dff9a'; ctx.fillRect(bx, by, Math.round(bw * e.hp / e.maxHp), 2);
+    }
   }
 
   /* снаряды */
