@@ -1,882 +1,1425 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Руины Исходного Кода</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<title>Мини-рогалик</title>
 <style>
-  :root { --ink: #1a1a1a; --paper: #e8dcc0; }
-  * {
-    box-sizing: border-box;
-    image-rendering: pixelated;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: crisp-edges;
-    -webkit-tap-highlight-color: transparent;
-    -webkit-touch-callout: none;
-  }
-  body {
-    font-family: "Courier New", ui-monospace, monospace;
-    margin: 0;
-    padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
-             calc(18px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
-    overscroll-behavior: contain;
-    background: var(--tg-theme-bg-color, #14161c);
-    color: var(--tg-theme-text-color, #e8e8e8);
-    font-size: 15px; line-height: 1.45; text-align: center;
-    user-select: none; -webkit-user-select: none;
-  }
-  h3 {
-    font-size: 17px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 2px;
-    border-bottom: 2px solid var(--tg-theme-text-color, #e8e8e8);
-    padding-bottom: 6px; text-align: left;
-  }
-  .screen { display: none; }
-  .screen.on { display: block; }
-  .sub { font-size: 12px; opacity: 0.65; margin: 0 0 12px; text-align: left; letter-spacing: 1px; }
-
-  /* ── выбор героя ── */
-  .cards { display: grid; gap: 10px; }
-  .card {
-    display: flex; align-items: center; gap: 12px; text-align: left;
-    border: 2px solid var(--tg-theme-text-color, #e8e8e8);
-    background: transparent; color: inherit; font-family: inherit;
-    padding: 8px 10px; cursor: pointer; width: 100%;
-    box-shadow: 4px 4px 0 var(--tg-theme-text-color, #e8e8e8);
-    transition: transform .05s linear;
-  }
-  .card:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--tg-theme-text-color, #e8e8e8); }
-  .card canvas { width: 48px; height: 48px; flex: 0 0 48px; }
-  .card b { display: block; text-transform: uppercase; letter-spacing: 1px; font-size: 14px; }
-  .card i { display: block; font-style: normal; font-size: 11px; opacity: .7; margin-top: 3px; letter-spacing: .5px; }
-
-  /* ── игра ── */
-  .hud {
-    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
-    font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
-    margin: 0 0 6px; opacity: .8;
-  }
-  .hud span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #stage { border: 2px solid var(--tg-theme-text-color, #e8e8e8); box-shadow: 4px 4px 0 var(--tg-theme-text-color, #e8e8e8); background: #0b0d12; }
-  #game { display: block; width: 100%; height: auto; touch-action: none; }
-  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
-  .pad button {
-    font-family: inherit; font-size: 18px; padding: 12px 0; cursor: pointer;
-    background: var(--tg-theme-button-color, #2f6b35);
-    color: var(--tg-theme-button-text-color, #fff);
-    border: 2px solid var(--tg-theme-text-color, #e8e8e8); border-radius: 0;
-    box-shadow: 3px 3px 0 var(--tg-theme-text-color, #e8e8e8);
-  }
-  .pad button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--tg-theme-text-color, #e8e8e8); }
-  .pad .void { visibility: hidden; }
-  .btns { display: grid; gap: 8px; margin-top: 12px; }
-  .ghost {
-    font-family: inherit; text-transform: uppercase; letter-spacing: 1px; font-size: 12px;
-    background: transparent; color: var(--tg-theme-text-color, #e8e8e8);
-    border: 2px solid var(--tg-theme-text-color, #e8e8e8); border-radius: 0;
-    padding: 10px; cursor: pointer; box-shadow: 3px 3px 0 var(--tg-theme-text-color, #e8e8e8);
-  }
-  .ghost:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--tg-theme-text-color, #e8e8e8); }
+  html,body{margin:0;padding:0;height:100%;background:#05070c;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#05070c}
+  canvas{display:block;image-rendering:pixelated;image-rendering:-moz-crisp-edges;image-rendering:crisp-edges}
 </style>
 </head>
 <body>
-  <h3>Мини-рогалик</h3>
-
-  <section id="screen-select" class="screen on">
-    <p class="sub">Выбери героя</p>
-    <div class="cards" id="cards"></div>
-  </section>
-
-  <section id="screen-game" class="screen">
-    <div class="hud"><span id="hud-loc">Луг</span><span id="hud-steps">шагов 0</span></div>
-    <div id="stage"><canvas id="game" width="240" height="176"></canvas></div>
-    <div class="pad">
-      <span class="void"></span><button data-dir="up" aria-label="вверх">▲</button><span class="void"></span>
-      <button data-dir="left" aria-label="влево">◀</button>
-      <span class="void"></span>
-      <button data-dir="right" aria-label="вправо">▶</button>
-      <span class="void"></span><button data-dir="down" aria-label="вниз">▼</button><span class="void"></span>
-    </div>
-    <div class="btns">
-      <button class="ghost" id="reroll">Сменить героя</button>
-      <button class="ghost" id="back">Назад к погоде</button>
-    </div>
-  </section>
-
+<div id="wrap"><canvas id="c"></canvas></div>
 <script>
-(function () {
-  'use strict';
+(function(){
+'use strict';
 
-  var tg = window.Telegram && window.Telegram.WebApp;
-  if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+var tg = window.Telegram && window.Telegram.WebApp;
+if (tg) {
+  try {
+    tg.ready(); tg.expand();
+    if (tg.setHeaderColor) tg.setHeaderColor('#05070c');
+    if (tg.setBackgroundColor) tg.setBackgroundColor('#05070c');
+    if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+  } catch (e) {}
+}
 
-  // ── константы ──
-  var TILE = 16, VW = 15, VH = 11, MW = 32, MH = 24;
-  var STEP = 1000 / 60;          // фиксированный шаг симуляции, мс
-  var MOVE_SPEED = 11;           // тайлов в секунду
-  var CAM_RATE = 12;             // скорость плавной камеры (1/с)
-  var CAM_LERP = 1 - Math.exp(-CAM_RATE * STEP / 1000); // эксп. сглаживание, независимо от fps
+/* ---------- размеры ---------- */
+var W = 360, H = 640;
+var N = 11, T = 32, PX = N * T;          /* комната 11x11 тайлов по 32 px */
+var ROOM_X = (W - PX) / 2, ROOM_Y = 62;
+var JOY_R = 58, DASH_R = 40;
+var DASH_POS = { x: 274, y: 552 };
 
-  var GRASS = 0, MOSS = 1, TREE = 2, ROCK = 3, WATER = 4, SAND = 5, DIRT = 6, FIRE = 7, CLIFF = 8, RUIN = 9;
-  var BLOCK = {}; BLOCK[TREE] = 1; BLOCK[ROCK] = 1; BLOCK[WATER] = 1; BLOCK[FIRE] = 1; BLOCK[CLIFF] = 1; BLOCK[RUIN] = 1;
+var canvas = document.getElementById('c');
+var ctx = canvas.getContext('2d');
+var vpx = 1;
 
-  var HEROES = [
-    { id: 'warrior', name: 'Воин', tag: 'сила 5 · ловкость 3 · магия 1',
-      pal: { main: '#8c98a6', light: '#c3cdd8', dark: '#3c4652', accent: '#e0a33c', skin: '#e8b98a', gear: '#c3cdd8' } },
-    { id: 'mage', name: 'Маг', tag: 'сила 2 · ловкость 3 · магия 5',
-      pal: { main: '#6b4fa8', light: '#8f74cf', dark: '#3b2a63', accent: '#7ad0f0', skin: '#e8b98a', gear: '#3b2a63' } },
-    { id: 'rogue', name: 'Плут', tag: 'сила 3 · ловкость 5 · магия 2',
-      pal: { main: '#3f7a4a', light: '#5b9a63', dark: '#24402c', accent: '#c8d4dc', skin: '#e8b98a', gear: '#24402c' } }
-  ];
+function resize() {
+  var dpr = Math.min(window.devicePixelRatio || 1, 3);
+  var cw = window.innerWidth, ch = window.innerHeight;
+  var s = Math.min(cw / W, ch / H);
+  canvas.style.width = Math.round(W * s) + 'px';
+  canvas.style.height = Math.round(H * s) + 'px';
+  vpx = Math.max(1, Math.round(s * dpr * 100) / 100);
+  canvas.width = Math.round(W * vpx);
+  canvas.height = Math.round(H * vpx);
+  ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function () { setTimeout(resize, 200); });
 
-  var canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+/* ---------- утилиты ---------- */
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function rndi(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
+function dist(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return Math.sqrt(dx * dx + dy * dy); }
+function angTo(ax, ay, bx, by) { return Math.atan2(by - ay, bx - ax); }
+function norm(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+function fmt(n) { return String(n); }
 
-  // ── пиксельные примитивы и оффскрин-хелперы ──
-  function px(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x | 0, y | 0, w, h); }
-  function makeCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-  function ctx2d(c) { var g = c.getContext('2d'); g.imageSmoothingEnabled = false; return g; }
-  function buildTile(fn, v) { var c = makeCanvas(TILE, TILE); var g = ctx2d(c); fn(g, v); return c; }
-  function vrng(seed) {
-    var s = (seed >>> 0) || 1;
-    return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-  }
-  function speckles(g, rng, count, w, h, color) {
-    for (var i = 0; i < count; i++) px(g, (rng() * (TILE - w)) | 0, (rng() * (TILE - h)) | 0, w, h, color);
-  }
+/* ---------- сохранение ---------- */
+var KEY = 'matrix_rogue_v1';
+var save = { tokens: 0, nodes: [0, 0, 0, 0, 0], runs: 0, best: 0 };
+function loadSave() {
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (!raw) return;
+    var s = JSON.parse(raw);
+    if (s && s.nodes && s.nodes.length === 5) {
+      save.tokens = s.tokens | 0;
+      for (var i = 0; i < 5; i++) save.nodes[i] = s.nodes[i] ? 1 : 0;
+      save.runs = s.runs | 0;
+      save.best = s.best | 0;
+    }
+  } catch (e) {}
+}
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {}
+}
 
-  // ── палитра карты ──
-  var PAL = {
-    grass: '#33703a', grassHi: '#438549', grassLo: '#2a5b31',
-    moss: '#2a5531', mossHi: '#356338', mossLo: '#20432a',
-    sand: '#c9a86a', sandHi: '#dcbe80', sandLo: '#b09154',
-    dirt: '#8a6a45', dirtHi: '#9e7d55', dirtLo: '#6a5036',
-    deep: '#17405f', water: '#1f4b78', waterHi: '#3c739c', foam: '#a8cbd9',
-    cliff: '#52585e', cliffHi: '#767c82', cliffLo: '#363b41',
-    rock: '#7d8288', rockHi: '#9aa0a6', rockLo: '#5c6167',
-    ruin: '#8b9189', ruinHi: '#aaafa7', ruinLo: '#5d635f',
-    wood: '#4a3320', woodHi: '#5f4329', ember: '#8a3f1e'
+var NODES = [
+  { id: 0, name: 'ПЛОТЬ',  desc: '+15% здоровья',        cost: 4,  icon: 'hp' },
+  { id: 1, name: 'КЛИНОК', desc: '+10% урона',           cost: 5,  icon: 'dmg' },
+  { id: 2, name: 'РЫВОК',  desc: 'рывок без урона',      cost: 3,  icon: 'dash' },
+  { id: 3, name: 'ПОТОК',  desc: '+20% токенов',         cost: 6,  icon: 'tok' },
+  { id: 4, name: 'СДВИГ',  desc: 'проход к боссу',       cost: 8,  icon: 'shift' }
+];
+
+function stats() {
+  var n = save.nodes;
+  return {
+    maxHp: 100 * (1 + 0.15 * n[0]),
+    dmg: 14 * (1 + 0.10 * n[1]),
+    dash: n[2] > 0,
+    tokenMul: 1 + 0.2 * n[3],
+    gate: n[4] > 0,
+    corruption: n[0] + n[1] + n[2] + n[3] + n[4]
   };
+}
 
-  // ── герой (рисуется на лету, он один) ──
-  function drawHero(g, hero, ox, oy) {
-    var p = hero.pal;
-    px(g, ox + 4, oy + 15, 8, 1, 'rgba(0,0,0,0.30)');
-    px(g, ox + 5, oy + 12, 2, 3, p.dark);           // ноги
-    px(g, ox + 9, oy + 12, 2, 3, p.dark);
-    px(g, ox + 4, oy + 7, 8, 5, p.main);            // корпус
-    px(g, ox + 4, oy + 7, 8, 1, p.light);
-    px(g, ox + 4, oy + 11, 8, 1, p.accent);
-    px(g, ox + 3, oy + 7, 1, 4, p.main);            // руки
-    px(g, ox + 12, oy + 7, 1, 4, p.main);
-    px(g, ox + 3, oy + 11, 1, 1, p.skin);
-    px(g, ox + 12, oy + 11, 1, 1, p.skin);
-    px(g, ox + 5, oy + 2, 7, 5, p.skin);            // голова
+/* ---------- состояние ---------- */
+var game = {
+  state: 'run',          /* run | dead | win */
+  modal: null,           /* null | 'machine' */
+  roomIdx: 0,
+  rooms: [],
+  room: null,
+  player: null,
+  t: 0,
+  shake: 0,
+  sel: -1,
+  fade: 0,
+  pendingRoom: -1,
+  msg: '', msgT: 0,
+  tokensRun: 0,
+  goldRun: 0,
+  deadT: 0,
+  hurtFlash: 0
+};
 
-    if (hero.id === 'warrior') {
-      px(g, ox + 4, oy + 1, 9, 2, p.gear);
-      px(g, ox + 7, oy, 3, 1, p.accent);
-      px(g, ox + 4, oy + 3, 1, 3, p.gear);
-      px(g, ox + 12, oy + 3, 1, 3, p.gear);
-      px(g, ox + 13, oy + 3, 1, 7, p.gear);
-      px(g, ox + 12, oy + 10, 3, 1, p.accent);
-      px(g, ox + 13, oy + 11, 1, 1, p.dark);
-    } else if (hero.id === 'mage') {
-      px(g, ox + 3, oy + 2, 11, 1, p.main);
-      px(g, ox + 5, oy, 7, 1, p.main);
-      px(g, ox + 6, oy + 1, 5, 1, p.light);
-      px(g, ox + 2, oy + 2, 1, 11, '#6b4a2a');
-      px(g, ox + 1, oy, 2, 2, p.accent);
-    } else {
-      px(g, ox + 4, oy + 1, 9, 3, p.main);
-      px(g, ox + 6, oy + 3, 5, 2, p.skin);
-      px(g, ox + 12, oy + 9, 1, 4, p.accent);
-      px(g, ox + 11, oy + 8, 3, 1, p.dark);
-    }
-    px(g, ox + 6, oy + 4, 1, 1, '#20242c');         // глаза
-    px(g, ox + 10, oy + 4, 1, 1, '#20242c');
+/* ---------- комната ---------- */
+function blankRoom(idx) {
+  var r = { idx: idx, tiles: [], enemies: [], proj: [], drops: [], fx: [], chest: null, machine: null, cleared: true, bg: null, boss: null };
+  for (var y = 0; y < N; y++) {
+    var row = [];
+    for (var x = 0; x < N; x++) row.push((x === 0 || y === 0 || x === N - 1 || y === N - 1) ? 1 : 0);
+    r.tiles.push(row);
   }
+  r.tiles[5][N - 1] = 3; r.tiles[6][N - 1] = 3;   /* дверь вперёд */
+  if (idx > 0) { r.tiles[5][0] = 4; r.tiles[6][0] = 4; }  /* дверь назад */
+  return r;
+}
 
-  function drawPreview(canvasEl, hero) {
-    var g = ctx2d(canvasEl);
-    g.clearRect(0, 0, TILE, TILE);
-    drawHero(g, hero, 0, 0);
-  }
+function solidTile(tx, ty) {
+  if (tx < 0 || ty < 0 || tx >= N || ty >= N) return true;
+  var t = game.room.tiles[ty][tx];
+  return t === 1 || t === 2;
+}
+function solidAt(x, y) { return solidTile(Math.floor(x / T), Math.floor(y / T)); }
+function solidForEnemy(x, y) {
+  var tx = Math.floor(x / T), ty = Math.floor(y / T);
+  if (tx < 0 || ty < 0 || tx >= N || ty >= N) return true;
+  var t = game.room.tiles[ty][tx];
+  return t === 1 || t === 2 || t === 3 || t === 4;
+}
+function moveCircle(e, dx, dy, rad, forEnemy) {
+  var fn = forEnemy ? solidForEnemy : solidAt;
+  var nx = e.x + dx;
+  if (!fn(nx - rad, e.y - rad * 0.6) && !fn(nx + rad, e.y - rad * 0.6) && !fn(nx - rad, e.y + rad * 0.6) && !fn(nx + rad, e.y + rad * 0.6)) e.x = nx;
+  var ny = e.y + dy;
+  if (!fn(e.x - rad, ny - rad * 0.6) && !fn(e.x + rad, ny - rad * 0.6) && !fn(e.x - rad, ny + rad * 0.6) && !fn(e.x + rad, ny + rad * 0.6)) e.y = ny;
+  e.x = clamp(e.x, T + 6, PX - T - 6);
+  e.y = clamp(e.y, T + 6, PX - T - 6);
+}
 
-  // ── тайлы: статические варианты предрасчитываются один раз ──
-  function drawGrass(g, v) {
-    px(g, 0, 0, TILE, TILE, PAL.grass);
-    var r = vrng(v * 97 + 11);
-    speckles(g, r, 4, 2, 1, PAL.grassHi);
-    speckles(g, r, 3, 1, 2, PAL.grassLo);
-    var bx = 1 + ((r() * 12) | 0), by = 2 + ((r() * 10) | 0);
-    px(g, bx, by, 1, 3, PAL.grassHi);
-    px(g, bx + 1, by + 1, 1, 1, PAL.grassLo);
-    if (v % 2) px(g, (r() * 14) | 0, (r() * 13) | 0, 1, 1, '#4e9450');
-  }
-  function drawMoss(g, v) {
-    px(g, 0, 0, TILE, TILE, PAL.moss);
-    var r = vrng(v * 53 + 23);
-    speckles(g, r, 5, 3, 1, PAL.mossHi);
-    speckles(g, r, 4, 1, 1, PAL.mossLo);
-    px(g, 2 + ((r() * 10) | 0), 3 + ((r() * 8) | 0), 2, 1, '#3f7a48');
-  }
-  function drawSand(g, v) {
-    px(g, 0, 0, TILE, TILE, PAL.sand);
-    var r = vrng(v * 71 + 41);
-    speckles(g, r, 4, 2, 1, PAL.sandHi);
-    speckles(g, r, 3, 1, 1, PAL.sandLo);
-    var y0 = 3 + ((r() * 9) | 0);
-    px(g, 2, y0, 5, 1, PAL.sandHi);
-    px(g, 9, y0 + 4, 4, 1, PAL.sandLo);
-  }
-  function drawDirt(g, v) {
-    px(g, 0, 0, TILE, TILE, PAL.dirt);
-    var r = vrng(v * 89 + 37);
-    speckles(g, r, 4, 2, 1, PAL.dirtHi);
-    speckles(g, r, 4, 1, 1, PAL.dirtLo);
-    px(g, 3 + ((r() * 8) | 0), 9 + ((r() * 4) | 0), 2, 1, '#b9a07c');
-  }
-  function drawTree(g, v) {
-    drawGrass(g, v + 2);
-    px(g, 7, 10, 3, 5, PAL.wood);
-    px(g, 7, 10, 1, 5, PAL.woodHi);
-    px(g, 6, 14, 5, 1, '#332314');
-    px(g, 2, 4, 12, 7, '#1c4723');          // крона, нижний слой
-    px(g, 3, 2, 10, 4, '#245c2c');
-    px(g, 4, 1, 8, 2, '#2b6a33');
-    px(g, 5, 1, 4, 1, '#3d8244');
-    px(g, 3, 6, 4, 3, '#22552a');
-    px(g, 10, 7, 3, 3, '#173b1d');
-    px(g, 9, 4, 2, 2, '#2b6a33');
-    px(g, 2, 9, 11, 2, '#143318');          // тень под кроной
-    if (v === 1) { px(g, 6, 5, 1, 1, '#d9b44a'); px(g, 11, 6, 1, 1, '#d9b44a'); }
-    if (v === 2) { px(g, 4, 7, 2, 1, '#3d8244'); px(g, 8, 8, 1, 1, '#d9b44a'); }
-  }
-  function drawRock(g, v) {
-    drawGrass(g, v + 4);
-    px(g, 3, 5, 10, 8, PAL.rock);
-    px(g, 4, 4, 8, 2, PAL.rockHi);
-    px(g, 5, 6, 4, 3, '#8d9399');
-    px(g, 4, 11, 8, 2, PAL.rockLo);
-    px(g, 11, 7, 2, 4, '#71777d');
-    px(g, 2, 12, 3, 1, '#3f6b45');
-  }
-  function drawCliff(g, v) {
-    px(g, 0, 0, TILE, TILE, '#3f444a');
-    px(g, 0, 0, TILE, 2, PAL.cliffHi);
-    px(g, 0, 2, TILE, 2, PAL.cliff);
-    px(g, 2, 4, 5, 5, '#4b5157');
-    px(g, 8, 6, 6, 5, '#4b5157');
-    px(g, 3, 12, 4, 2, PAL.cliffLo);
-    px(g, 9, 12, 6, 3, PAL.cliffLo);
-    px(g, 4, 5, 2, 1, '#5d6369');
-    px(g, 11, 7, 2, 1, '#5d6369');
-    if (v === 1) px(g, 6, 8, 2, 6, PAL.cliffLo);
-  }
-  function drawRuin(g, v) {
-    drawGrass(g, v + 6);
-    px(g, 1, 3, 14, 11, PAL.ruinLo);
-    px(g, 2, 4, 12, 9, PAL.ruin);
-    px(g, 3, 5, 4, 3, PAL.ruinHi);
-    px(g, 9, 8, 4, 2, PAL.ruinHi);
-    px(g, 2, 11, 12, 2, PAL.ruinLo);
-    px(g, 4, 10, 2, 1, '#3f6b45');
-    px(g, 11, 6, 2, 1, '#3f6b45');
-    if (v === 2) px(g, 6, 3, 2, 13, PAL.ruinLo);
-  }
-  function drawWaterDeep(g) {
-    px(g, 0, 0, TILE, TILE, PAL.deep);
-    px(g, 2, 5, 6, 1, '#1d4c6d');
-    px(g, 8, 11, 5, 1, '#123650');
-  }
-  function drawWaterMid(g) {
-    px(g, 0, 0, TILE, TILE, PAL.water);
-    px(g, 3, 4, 5, 1, '#27608f');
-    px(g, 9, 9, 4, 1, '#1a4468');
-  }
-  function drawFireBase(g) {
-    px(g, 0, 0, TILE, TILE, PAL.dirt);
-    px(g, 2, 3, 2, 2, PAL.rock);  px(g, 12, 4, 2, 2, PAL.rock);
-    px(g, 3, 11, 2, 2, PAL.rockLo); px(g, 11, 11, 2, 2, PAL.rock);
-    px(g, 7, 12, 2, 2, PAL.rockLo);
-    px(g, 5, 7, 6, 4, '#33251a');
-    px(g, 4, 8, 8, 2, PAL.wood);
-    px(g, 5, 7, 3, 1, PAL.woodHi);
-    px(g, 8, 9, 4, 1, PAL.ember);
-  }
-
-  // атлас вариантов: code -> [canvas,...]
-  var tileVariants = {};
-  tileVariants[GRASS] = [0, 1, 2, 3, 4, 5].map(function (v) { return buildTile(drawGrass, v); });
-  tileVariants[MOSS]  = [0, 1, 2, 3].map(function (v) { return buildTile(drawMoss, v); });
-  tileVariants[SAND]  = [0, 1, 2].map(function (v) { return buildTile(drawSand, v); });
-  tileVariants[DIRT]  = [0, 1, 2, 3].map(function (v) { return buildTile(drawDirt, v); });
-  tileVariants[TREE]  = [0, 1, 2].map(function (v) { return buildTile(drawTree, v); });
-  tileVariants[ROCK]  = [0, 1, 2].map(function (v) { return buildTile(drawRock, v); });
-  tileVariants[CLIFF] = [0, 1, 2].map(function (v) { return buildTile(drawCliff, v); });
-  tileVariants[RUIN]  = [0, 1, 2].map(function (v) { return buildTile(drawRuin, v); });
-
-  var waterDeep = buildTile(drawWaterDeep, 0);
-  var waterMid = buildTile(drawWaterMid, 0);
-  var fireBase = buildTile(drawFireBase, 0);
-
-  // блики на воде — прозрачный оверлей, 3 кадра
-  var waterFrames = [0, 1, 2].map(function (f) {
-    var c = makeCanvas(TILE, TILE), g = ctx2d(c);
-    var dashes = [[3, 5, 5], [7, 8, 4], [2, 11, 5], [9, 3, 3]];
-    for (var i = 0; i < dashes.length; i++) {
-      var d = dashes[(i + f) % dashes.length];
-      px(g, d[0], d[1], d[2], 1, PAL.waterHi);
-    }
-    return c;
-  });
-  // пламя — прозрачный оверлей, 3 кадра
-  var fireFrames = [0, 1, 2].map(function (f) {
-    var c = makeCanvas(TILE, TILE), g = ctx2d(c);
-    var dy = [0, 1, 0][f], dx = [0, 0, 1][f];
-    px(g, 5 + dx, 7 - dy, 3, 4, '#b5502a');
-    px(g, 8, 6 - dy, 3, 5, '#b5502a');
-    px(g, 6, 4 - dy, 3, 5, '#e07b2e');
-    px(g, 7, 2 - dy, 2, 4, '#f2c14a');
-    px(g, 7 + dx, 6 - dy, 1, 2, '#ffe89a');
-    return c;
-  });
-
-  // ── генерация карты ──
-  function mulberry32(a) {
-    return function () {
-      a |= 0; a = a + 0x6D2B79F5 | 0;
-      var t = Math.imul(a ^ a >>> 15, 1 | a);
-      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
-    };
-  }
-  function hashU(x, y) {
-    var h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return (h ^ (h >>> 16)) >>> 0;
-  }
-  function hash01(x, y) { return hashU(x, y) / 4294967296; }
-  function fade(t) { return t * t * (3 - 2 * t); }
-  function noise2(seed, scale, x, y) {
-    var fx = x / scale + seed * 17.3, fy = y / scale + seed * 29.7;
-    var x0 = Math.floor(fx), y0 = Math.floor(fy);
-    var tx = fade(fx - x0), ty = fade(fy - y0);
-    var s = seed * 101;
-    var v00 = hash01(x0 + s, y0 - s), v10 = hash01(x0 + 1 + s, y0 - s);
-    var v01 = hash01(x0 + s, y0 + 1 - s), v11 = hash01(x0 + 1 + s, y0 + 1 - s);
-    var a = v00 + (v10 - v00) * tx, b = v01 + (v11 - v01) * tx;
-    return a + (b - a) * ty;
-  }
-  function inb(x, y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
-  function near(t, x, y, code, r) {
-    for (var j = -r; j <= r; j++) for (var k = -r; k <= r; k++) {
-      if (k === 0 && j === 0) continue;
-      var nx = x + k, ny = y + j;
-      if (!inb(nx, ny)) continue;
-      if (t[ny][nx] === code) return true;
-    }
-    return false;
-  }
-  function isWaterTile(t, x, y) { return !inb(x, y) || t[y][x] === WATER; }
-  function free(t, x, y) { return inb(x, y) && !BLOCK[t[y][x]]; }
-
-  var SEED = 20261109;
-
-  function makeMap() {
-    var m = [], x, y;
-    for (y = 0; y < MH; y++) {
-      m[y] = [];
-      for (x = 0; x < MW; x++) {
-        var e = 0.55 * noise2(1, 9, x, y) + 0.30 * noise2(2, 4.7, x, y) + 0.15 * noise2(3, 2.3, x, y);
-        var mo = noise2(4, 6.5, x, y);
-        var code;
-        if (e < 0.375) code = WATER;
-        else if (e < 0.44) code = SAND;
-        else if (e > 0.70) code = CLIFF;
-        else if (e > 0.65) code = ROCK;
-        else code = mo > 0.56 ? MOSS : GRASS;
-        m[y][x] = code;
-      }
-    }
-
-    // песчаная кромка вокруг воды
-    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
-      var t0 = m[y][x];
-      if (t0 !== GRASS && t0 !== MOSS && t0 !== TREE) continue;
-      if (near(m, x, y, WATER, 1)) m[y][x] = SAND;
-    }
-
-    var rnd = mulberry32(SEED);
-
-    // лес: пятна по шуму влажности, не сплошная стена
-    for (y = 1; y < MH - 1; y++) for (x = 1; x < MW - 1; x++) {
-      if (m[y][x] !== GRASS && m[y][x] !== MOSS) continue;
-      var d = noise2(5, 6, x, y);
-      var p = (d - 0.52) * 1.4;
-      if (rnd() < 0.05 + Math.max(0, p) * 0.85) m[y][x] = TREE;
-    }
-
-    // руины: стены с проёмами и щербатыми углами
-    var ra = pickArea(m, MW - 8, 5, 5, 4);
-    var rx = ra.x, ry = ra.y;
-    for (y = ry; y < ry + 4; y++) for (x = rx; x < rx + 5; x++) {
-      var ex = (x === rx || x === rx + 4), ey = (y === ry || y === ry + 3);
-      m[y][x] = (ex || ey) ? RUIN : DIRT;
-    }
-    m[ry + 3][rx + 2] = DIRT;                 // вход
-    m[ry][rx] = ROCK;                          // обвал
-    m[ry][rx + 4] = GRASS;
-    m[ry + 1][rx + 4] = RUIN;
-
-    // поляна с костром
-    var fa = pickArea(m, Math.round(MW * 0.45), Math.round(MH * 0.6), 5, 5);
-    var fx = fa.x + 2, fy = fa.y + 2;
-    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
-      var dd = Math.hypot(x - fx, y - fy);
-      if (dd < 1.7) m[y][x] = DIRT;
-      else if (dd < 3.6 && (m[y][x] === TREE || m[y][x] === ROCK)) m[y][x] = (dd < 2.8 ? GRASS : MOSS);
-    }
-    m[fy][fx] = FIRE;
-
-    // старт — свободное место в низине слева
-    var sa = pickArea(m, 5, MH - 7, 3, 3);
-    var sx = sa.x + 1, sy = sa.y + 1;
-    for (y = sy - 1; y <= sy + 1; y++) for (x = sx - 1; x <= sx + 1; x++) {
-      if (inb(x, y) && (m[y][x] === TREE || m[y][x] === ROCK)) m[y][x] = GRASS;
-    }
-
-    // тропа: старт → костёр → руины
-    carve(m, sx, sy, fx + 3, fy, rnd);
-    carve(m, fx + 3, fy, rx + 2, ry + 3, rnd);
-
-    // рамка: непроходимая опушка
-    for (x = 0; x < MW; x++) {
-      m[0][x] = hashU(x, 0) % 5 === 0 ? ROCK : TREE;
-      m[MH - 1][x] = hashU(x, MH - 1) % 5 === 0 ? ROCK : TREE;
-    }
-    for (y = 0; y < MH; y++) {
-      m[y][0] = hashU(0, y) % 5 === 0 ? ROCK : TREE;
-      m[y][MW - 1] = hashU(MW - 1, y) % 5 === 0 ? ROCK : TREE;
-    }
-
-    // связность: если костёр отрезан — прорубаем проход
-    var seen = reach(m, sx, sy);
-    if (!seen.geo[fy][fx] && !neighbourReached(seen.geo, fx, fy)) {
-      carveForce(m, sx, sy, fx, fy);
-      m[fy][fx] = FIRE;
-      seen = reach(m, sx, sy);
-    }
-
-    return { tiles: m, start: { x: sx, y: sy }, fire: { x: fx, y: fy }, ruins: { x: rx, y: ry } };
-  }
-
-  // выбирает левый верхний угол площадки w×h: больше свободных тайлов и ближе к желаемому месту
-  function pickArea(m, prefX, prefY, w, h) {
-    var best = { x: 2, y: 2, score: -1e9 };
-    for (var yy = 2; yy <= MH - h - 2; yy++) {
-      for (var xx = 2; xx <= MW - w - 2; xx++) {
-        var sc = 0;
-        for (var j = 0; j < h; j++) for (var k = 0; k < w; k++) {
-          var t = m[yy + j][xx + k];
-          if (t === GRASS || t === MOSS || t === DIRT) sc += 1;
-          else if (t === TREE || t === ROCK) sc += 0.15;
-          else sc -= 0.7;
-        }
-        sc -= Math.abs(xx - prefX) * 0.35 + Math.abs(yy - prefY) * 0.35;
-        if (sc > best.score) best = { x: xx, y: yy, score: sc };
-      }
-    }
-    return best;
-  }
-
-  // прокладывает тропу «лесенкой», не заходя в воду и стены
-  function carve(m, ax, ay, bx, by, rnd) {
-    var x = ax, y = ay, guard = 0;
-    while ((x !== bx || y !== by) && guard++ < 400) {
-      var t = m[y][x];
-      if (t !== WATER && t !== FIRE && t !== RUIN && t !== CLIFF) m[y][x] = DIRT;
-      var dx = bx - x, dy = by - y;
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        if (dx !== 0) x += dx > 0 ? 1 : -1;
-        else if (dy !== 0) y += dy > 0 ? 1 : -1;
-      } else {
-        y += dy > 0 ? 1 : -1;
-      }
-      if (rnd() < 0.35) {                       // иногда расширяем тропу
-        var wx = x, wy = y + 1;
-        if (inb(wx, wy) && (m[wy][wx] === GRASS || m[wy][wx] === MOSS)) m[wy][wx] = DIRT;
-      }
-    }
-  }
-
-  // аварийный проход напрямую, сносит всё на пути
-  function carveForce(m, ax, ay, bx, by) {
-    var x = ax, y = ay, guard = 0;
-    while ((x !== bx || y !== by) && guard++ < 400) {
-      if (m[y][x] === WATER || m[y][x] === CLIFF) m[y][x] = DIRT;
-      else if (m[y][x] === TREE || m[y][x] === ROCK || m[y][x] === RUIN) m[y][x] = DIRT;
-      var dx = bx - x, dy = by - y;
-      if (Math.abs(dx) >= Math.abs(dy)) { if (dx !== 0) x += dx > 0 ? 1 : -1; else y += dy > 0 ? 1 : -1; }
-      else y += dy > 0 ? 1 : -1;
-    }
-    if (m[by][bx] === WATER || m[by][bx] === CLIFF) m[by][bx] = DIRT;
-  }
-
-  function reach(m, sx, sy) {
-    var geo = [], qx = [], qy = [], count = 0;
-    for (var y = 0; y < MH; y++) { geo[y] = []; for (var x = 0; x < MW; x++) geo[y][x] = 0; }
-    if (!inb(sx, sy)) return { geo: geo, count: 0 };
-    geo[sy][sx] = 1; qx.push(sx); qy.push(sy);
-    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    while (qx.length) {
-      var cx = qx.pop(), cy = qy.pop();
-      count++;
-      for (var i = 0; i < 4; i++) {
-        var nx = cx + dirs[i][0], ny = cy + dirs[i][1];
-        if (!inb(nx, ny) || geo[ny][nx] || BLOCK[m[ny][nx]]) continue;
-        geo[ny][nx] = 1; qx.push(nx); qy.push(ny);
-      }
-    }
-    return { geo: geo, count: count };
-  }
-  function neighbourReached(geo, x, y) {
-    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function pathOk(r) {
+  /* BFS от левой двери до правой по свободным тайлам */
+  var seen = {}, q = [[1, 5]], guard = 0;
+  seen['1,5'] = 1;
+  while (q.length && guard++ < 4000) {
+    var cur = q.shift(), cx = cur[0], cy = cur[1];
+    if (cx === N - 2 && (cy === 5 || cy === 6)) return true;
+    var d = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (var i = 0; i < 4; i++) {
-      var nx = x + dirs[i][0], ny = y + dirs[i][1];
-      if (inb(nx, ny) && geo[ny][nx]) return true;
+      var nx = cx + d[i][0], ny = cy + d[i][1];
+      if (nx < 1 || ny < 1 || nx > N - 2 || ny > N - 2) continue;
+      if (seen[nx + ',' + ny]) continue;
+      var t = r.tiles[ny][nx];
+      if (t === 1 || t === 2) continue;
+      seen[nx + ',' + ny] = 1;
+      q.push([nx, ny]);
     }
-    return false;
+  }
+  return false;
+}
+
+function placeObstacles(r, count) {
+  for (var k = 0; k < count; k++) {
+    var tries = 0, done = false;
+    while (tries++ < 40 && !done) {
+      var tx = rndi(2, N - 3), ty = rndi(2, N - 3);
+      if (r.tiles[ty][tx] !== 0) continue;
+      if (ty === 5 || ty === 6 || tx === 5 || tx === 6) continue;
+      r.tiles[ty][tx] = 2;
+      if (!pathOk(r)) r.tiles[ty][tx] = 0;
+      else done = true;
+    }
+  }
+}
+
+function solidInRoom(r, x, y) {
+  var tx = Math.floor(x / T), ty = Math.floor(y / T);
+  if (tx < 0 || ty < 0 || tx >= N || ty >= N) return true;
+  var t = r.tiles[ty][tx];
+  return t === 1 || t === 2;
+}
+
+function spawnEnemy(type, r) {
+  var tries = 0, x = 176, y = 176;
+  while (tries++ < 60) {
+    x = rnd(T + 24, PX - T - 24); y = rnd(T + 24, PX - T - 24);
+    if (solidInRoom(r, x, y)) continue;
+    if (dist(x, y, game.player.x, game.player.y) < 110 && game.roomIdx === r.idx) continue;
+    break;
+  }
+  var hpMul = 1 + 0.15 * stats().corruption;
+  var base = { sector: [46, 58, 8, 13], bot: [28, 44, 7, 12], virus: [18, 104, 18, 10] }[type];
+  var e = {
+    type: type, x: x, y: y, r: base[3], hp: base[0] * hpMul, maxHp: base[0] * hpMul,
+    speed: base[1], dmg: base[2], t: rnd(0, 6), cd: rnd(0.4, 1.6), flash: 0, fuse: 0, kind: 'enemy'
+  };
+  r.enemies.push(e);
+  return e;
+}
+
+function buildRoom(idx) {
+  var r = blankRoom(idx);
+  if (idx === 0) {
+    r.machine = { x: 176, y: 118 };
+    r.cleared = true;
+  } else if (idx === 1) {
+    placeObstacles(r, 4);
+    r.cleared = false;
+    spawnEnemy('sector', r); spawnEnemy('sector', r); spawnEnemy('bot', r); spawnEnemy('virus', r);
+  } else if (idx === 2) {
+    placeObstacles(r, 3);
+    r.chest = { x: 176, y: 176, opened: false, t: 0 };
+    r.cleared = true;
+  } else if (idx === 3) {
+    placeObstacles(r, 5);
+    r.cleared = false;
+    spawnEnemy('sector', r); spawnEnemy('sector', r); spawnEnemy('bot', r); spawnEnemy('bot', r); spawnEnemy('virus', r);
+  } else {
+    r.cleared = false;
+    r.boss = {
+      type: 'boss', kind: 'boss', x: 176, y: 130, r: 44,
+      hp: 260 * (1 + 0.15 * stats().corruption), maxHp: 260 * (1 + 0.15 * stats().corruption),
+      t: 0, atk: 2.2, mode: 'idle', dashT: 0, dirx: 0, diry: 0, flash: 0, trailCd: 0, teleg: 0
+    };
+    r.enemies.push(r.boss);
+  }
+  return r;
+}
+
+function resetRooms() {
+  game.rooms = [];
+  for (var i = 0; i < 5; i++) game.rooms.push(buildRoom(i));
+}
+
+function makePlayer() {
+  var st = stats();
+  return {
+    x: 176, y: 292, r: 11, hp: st.maxHp, maxHp: st.maxHp, dmg: st.dmg,
+    ang: -Math.PI / 2, atkCd: 0, atkAnim: 0, dashCd: 0, dashT: 0, dashx: 0, dashy: 0,
+    inv: 0, walk: 0, flash: 0, alive: true, vx: 0, vy: 0
+  };
+}
+
+function enterRoom(idx, fromRight) {
+  game.roomIdx = idx;
+  game.room = game.rooms[idx];
+  var p = game.player;
+  if (idx === 0) { p.x = 176; p.y = 292; }
+  else if (fromRight) { p.x = PX - T - 24; p.y = 192; }
+  else { p.x = T + 34; p.y = 192; }
+  game.room.proj.length = 0;
+}
+
+function startRun() {
+  game.player = makePlayer();
+  resetRooms();
+  game.state = 'run';
+  game.modal = null;
+  game.tokensRun = 0; game.goldRun = 0;
+  enterRoom(0, false);
+  game.rooms[0].bg = null;
+}
+
+/* ---------- эффекты ---------- */
+function fx(o) { o.life = o.life || 0.3; o.max = o.life; game.room.fx.push(o); if (game.room.fx.length > 140) game.room.fx.shift(); }
+function text(x, y, s, col) { fx({ type: 'text', x: x, y: y, s: s, col: col || '#fff', life: 0.7, vy: -30 }); }
+function spark(x, y, col, n) {
+  for (var i = 0; i < (n || 6); i++) {
+    var a = rnd(0, 6.283), sp = rnd(50, 190);
+    fx({ type: 'dot', x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, col: col, life: rnd(0.2, 0.45), size: rnd(1.5, 3) });
+  }
+}
+
+/* ---------- бой ---------- */
+function hurtPlayer(dmg) {
+  var p = game.player;
+  if (p.inv > 0 || !p.alive || game.state !== 'run') return;
+  p.hp -= dmg; p.inv = 0.85; p.flash = 0.25; game.shake = 6; game.hurtFlash = 0.35;
+  text(p.x, p.y - 22, '-' + Math.round(dmg), '#ff6b6b');
+  spark(p.x, p.y, '#ff8a8a', 7);
+  if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred('medium'); } catch (e) {} }
+  if (p.hp <= 0) {
+    p.hp = 0; p.alive = false; game.state = 'dead'; game.deadT = 1.1;
+    spark(p.x, p.y, '#69e0ff', 26);
+    game.shake = 10;
+    save.best = Math.max(save.best, game.roomIdx);
+    persist();
+  }
+}
+
+function damageEnemy(e, dmg, kx, ky) {
+  e.hp -= dmg; e.flash = 0.16;
+  text(e.x, e.y - e.r - 6, '-' + Math.round(dmg), '#ffe36b');
+  if (kx || ky) { e.x += kx; e.y += ky; }
+  if (e.hp <= 0) killEnemy(e);
+}
+
+function killEnemy(e) {
+  var r = game.room;
+  var i = r.enemies.indexOf(e);
+  if (i >= 0) r.enemies.splice(i, 1);
+  spark(e.x, e.y, e.kind === 'boss' ? '#ff7bd5' : '#9be86b', e.kind === 'boss' ? 44 : 12);
+  if (e.kind === 'boss') {
+    var bossTok = Math.max(1, Math.round(20 * stats().tokenMul));
+    game.tokensRun += bossTok; save.tokens += bossTok; game.goldRun += 25;
+    persist();
+    text(e.x, e.y - 30, '+' + bossTok + ' ток', '#63d8ff');
+    text(e.x, e.y - 10, '+25 золота', '#ffd24a');
+    game.state = 'win'; game.deadT = 1.4; game.shake = 12;
+    for (var j = 0; j < 5; j++) fx({ type: 'ring', x: e.x, y: e.y, life: 0.7 + j * 0.12, col: '#ff7bd5' });
+    return;
+  }
+  r.drops.push({ x: e.x, y: e.y, type: 'gold', t: 0, v: rndi(1, 3) });
+  if (Math.random() < 0.5) r.drops.push({ x: e.x + rnd(-8, 8), y: e.y + rnd(-8, 8), type: 'token', t: 0, v: 1 });
+  if (r.enemies.length === 0) {
+    r.cleared = true;
+    game.msg = 'КОМНАТА ЗАЧИЩЕНА'; game.msgT = 1.6;
+  }
+}
+
+function playerAttack() {
+  var p = game.player, r = game.room;
+  var best = null, bd = 1e9;
+  for (var i = 0; i < r.enemies.length; i++) {
+    var e = r.enemies[i], d = dist(p.x, p.y, e.x, e.y);
+    if (d < 172 && d < bd) { bd = d; best = e; }
+  }
+  p.atkCd = 0.52;
+  if (!best) { p.atkAnim = 0.16; return; }
+  p.ang = angTo(p.x, p.y, best.x, best.y);
+  p.atkAnim = 0.22;
+  var hitAny = false;
+  for (var j = r.enemies.length - 1; j >= 0; j--) {
+    var en = r.enemies[j];
+    var dd = dist(p.x, p.y, en.x, en.y);
+    if (dd > 70 + en.r) continue;
+    var a = angTo(p.x, p.y, en.x, en.y);
+    if (Math.abs(norm(a - p.ang)) > 1.0) continue;
+    var kx = Math.cos(a) * 6, ky = Math.sin(a) * 6;
+    damageEnemy(en, p.dmg * rnd(0.9, 1.1), kx, ky);
+    hitAny = true;
+  }
+  fx({ type: 'slash', x: p.x, y: p.y, a: p.ang, life: 0.18 });
+  if (hitAny) {
+    game.shake = Math.max(game.shake, 2.5);
+    if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred('light'); } catch (e) {} }
+  }
+}
+
+function doDash() {
+  var p = game.player, st = stats();
+  if (!st.dash || p.dashCd > 0 || !p.alive) return;
+  var dx = p.dashx, dy = p.dashy;
+  if (!dx && !dy) { dx = Math.cos(p.ang); dy = Math.sin(p.ang); }
+  var m = Math.sqrt(dx * dx + dy * dy) || 1;
+  p.dashT = 0.19; p.dashCd = 2.6; p.inv = 0.3;
+  p.dashx = dx / m; p.dashy = dy / m;
+  fx({ type: 'ring', x: p.x, y: p.y, life: 0.3, col: '#63d8ff' });
+  if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred('light'); } catch (e) {} }
+}
+
+/* ---------- обновление ---------- */
+function updateRoom(dt) {
+  var r = game.room, p = game.player;
+
+  /* игрок */
+  if (p.alive) {
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      moveCircle(p, p.dashx * 520 * dt, p.dashy * 520 * dt, p.r - 2, false);
+      if (Math.random() < 0.8) fx({ type: 'dot', x: p.x, y: p.y, vx: 0, vy: 0, col: '#63d8ff', life: 0.24, size: 3 });
+    } else {
+      var dx = input.x, dy = input.y;
+      var m = Math.sqrt(dx * dx + dy * dy);
+      if (m > 0.12) {
+        dx /= m; dy /= m;
+        p.walk += dt * (m > 0.9 ? 1 : 0.7);
+        moveCircle(p, dx * 132 * dt, dy * 132 * dt, p.r, false);
+        p.dashx = dx; p.dashy = dy;
+      } else p.walk *= 0.9;
+      if (m > 0.12) p.ang = Math.atan2(dy, dx);
+    }
+    p.atkCd -= dt; p.dashCd -= dt; p.inv -= dt; p.flash -= dt; p.atkAnim -= dt;
+    if (p.atkCd <= 0) playerAttack();
   }
 
-  var map = makeMap();
-
-  // ── слой земли: вся карта рисуется один раз в оффскрин, затем блочится ──
-  var ground = makeCanvas(MW * TILE, MH * TILE);
-  var gg = ctx2d(ground);
-  var waterTiles = [], fireTiles = [];
-
-  (function () {
-    var x, y, code, c, arr;
-    // 1) базовые тайлы
-    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
-      code = map.tiles[y][x];
-      if (code === WATER) {
-        c = near(map.tiles, x, y, SAND, 1) ? waterMid : waterDeep;
-        waterTiles.push({ x: x, y: y });
-      } else if (code === FIRE) {
-        c = fireBase; fireTiles.push({ x: x, y: y });
-      } else {
-        arr = tileVariants[code];
-        c = arr[hashU(x, y) % arr.length];
+  /* враги */
+  for (var i = r.enemies.length - 1; i >= 0; i--) {
+    var e = r.enemies[i];
+    e.t += dt; e.flash -= dt;
+    if (e.kind === 'boss') { updateBoss(e, dt); continue; }
+    var a = angTo(e.x, e.y, p.x, p.y), d = dist(e.x, e.y, p.x, p.y);
+    if (e.type === 'sector') {
+      if (d > e.r + p.r - 2) moveCircle(e, Math.cos(a) * e.speed * dt, Math.sin(a) * e.speed * dt, e.r, true);
+      e.cd -= dt;
+      if (d < e.r + p.r + 2 && e.cd <= 0 && p.alive) { hurtPlayer(e.dmg); e.cd = 1.0; }
+    } else if (e.type === 'bot') {
+      var want = 140;
+      var mv = d > want + 18 ? 1 : (d < want - 18 ? -1 : 0);
+      if (mv) moveCircle(e, Math.cos(a) * e.speed * dt * mv, Math.sin(a) * e.speed * dt * mv, e.r, true);
+      e.cd -= dt;
+      if (e.cd <= 0 && p.alive) {
+        e.cd = 1.7;
+        var sp = 190 * (1 + 0.1 * stats().corruption);
+        r.proj.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 4, dmg: e.dmg, who: 'enemy', life: 3 });
       }
-      gg.drawImage(c, x * TILE, y * TILE);
-      if (code === WATER) drawFoam(gg, x, y);
-    }
-    // 2) тени от деревьев, скал и обрывов
-    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
-      var t = map.tiles[y][x];
-      if (t === TREE) { gg.fillStyle = 'rgba(0,0,0,0.20)'; gg.fillRect(x * TILE + 4, y * TILE + 12, 11, 4); }
-      else if (t === ROCK) { gg.fillStyle = 'rgba(0,0,0,0.18)'; gg.fillRect(x * TILE + 5, y * TILE + 13, 9, 3); }
-      else if (t === CLIFF) { gg.fillStyle = 'rgba(0,0,0,0.26)'; gg.fillRect(x * TILE, y * TILE + TILE, TILE, 3); }
-      else if (t === RUIN) { gg.fillStyle = 'rgba(0,0,0,0.18)'; gg.fillRect(x * TILE + 3, y * TILE + 13, 10, 3); }
-    }
-    // 3) мелкий декор
-    for (y = 0; y < MH; y++) for (x = 0; x < MW; x++) {
-      var t2 = map.tiles[y][x];
-      if (t2 === WATER || t2 === TREE || t2 === CLIFF || t2 === RUIN || t2 === FIRE) continue;
-      drawDecor(gg, x, y, t2, hashU(x + 7, y + 13));
-    }
-  })();
-
-  function drawFoam(g, x, y) {
-    var t = map.tiles, ox = x * TILE, oy = y * TILE;
-    var up = !isWaterTile(t, x, y - 1), dn = !isWaterTile(t, x, y + 1);
-    var lf = !isWaterTile(t, x - 1, y), rt = !isWaterTile(t, x + 1, y);
-    if (up) { px(g, ox, oy, TILE, 2, PAL.foam); px(g, ox, oy + 2, TILE, 1, '#2a5f8c'); }
-    if (dn) { px(g, ox, oy + TILE - 2, TILE, 1, PAL.foam); px(g, ox, oy + TILE - 3, TILE, 1, '#2a5f8c'); }
-    if (lf) { px(g, ox, oy, 2, TILE, PAL.foam); px(g, ox + 2, oy, 1, TILE, '#2a5f8c'); }
-    if (rt) { px(g, ox + TILE - 2, oy, 1, TILE, PAL.foam); px(g, ox + TILE - 3, oy, 1, TILE, '#2a5f8c'); }
-  }
-
-  function drawDecor(g, x, y, code, h) {
-    var ox = x * TILE, oy = y * TILE;
-    var r = (h % 1000) / 1000;
-    var kind = (h >>> 10) % 12;
-    var dx = ((h >>> 3) % 5) + 2, dy = ((h >>> 9) % 4) + 3;
-
-    if (code === SAND) {
-      if (r < 0.30) px(g, ox + dx, oy + dy + 3, 2, 1, PAL.sandLo);
-      else if (r < 0.38) px(g, ox + dx, oy + dy, 4, 1, '#b9d5de');
-      return;
-    }
-    if (code === DIRT) {
-      if (r < 0.35) px(g, ox + dx, oy + dy + 2, 2, 1, '#b9a07c');
-      else if (r < 0.45) px(g, ox + dx + 3, oy + dy, 1, 1, '#a89a86');
-      return;
-    }
-    // трава и мох
-    if (kind === 0) {                                  // цветок
-      px(g, ox + dx + 3, oy + dy + 1, 1, 2, PAL.grassLo);
-      px(g, ox + dx + 3, oy + dy, 1, 1, r < 0.6 ? '#e8d06a' : '#d8a94a');
-    } else if (kind === 1 && code === MOSS) {           // гриб
-      px(g, ox + dx + 3, oy + dy + 1, 1, 2, '#d8cbb0');
-      px(g, ox + dx + 2, oy + dy, 3, 1, '#b24a3a');
-    } else if (kind === 2) {                            // камешек
-      px(g, ox + dx + 2, oy + dy + 2, 2, 1, '#8d9399');
-    } else if (kind === 3) {                            // кустик
-      px(g, ox + dx + 2, oy + dy + 1, 3, 2, '#2f6b35');
-      px(g, ox + dx + 3, oy + dy, 2, 1, '#3d8244');
-    } else if (kind === 4 && r < 0.22) {                // кости
-      px(g, ox + dx + 2, oy + dy + 2, 3, 1, '#d9d3c4');
-      px(g, ox + dx + 2, oy + dy + 1, 1, 1, '#d9d3c4');
+    } else if (e.type === 'virus') {
+      if (e.fuse > 0) {
+        e.fuse -= dt;
+        if (e.fuse <= 0) {
+          if (dist(e.x, e.y, p.x, p.y) < 62 && p.alive) hurtPlayer(e.dmg);
+          spark(e.x, e.y, '#c86bff', 16);
+          fx({ type: 'ring', x: e.x, y: e.y, life: 0.35, col: '#c86bff' });
+          r.enemies.splice(i, 1);
+          continue;
+        }
+      } else {
+        if (d > e.r + p.r) moveCircle(e, Math.cos(a) * e.speed * dt, Math.sin(a) * e.speed * dt, e.r, true);
+        else e.fuse = 0.5;
+      }
     }
   }
 
-  // ── свет костра и виньетка ──
-  var LIGHT_R = 5 * TILE;
-  var lightCv = makeCanvas(LIGHT_R * 2, LIGHT_R * 2);
-  (function () {
-    var g = lightCv.getContext('2d');
-    var gr = g.createRadialGradient(LIGHT_R, LIGHT_R, 2, LIGHT_R, LIGHT_R, LIGHT_R);
-    gr.addColorStop(0, 'rgba(255,198,124,0.60)');
-    gr.addColorStop(0.42, 'rgba(255,172,92,0.24)');
-    gr.addColorStop(1, 'rgba(255,150,70,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, LIGHT_R * 2, LIGHT_R * 2);
-  })();
-  var vignette = makeCanvas(VW * TILE, VH * TILE);
-  (function () {
-    var g = vignette.getContext('2d');
-    var cx = VW * TILE / 2, cy = VH * TILE / 2;
-    var gr = g.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.45, cx, cy, Math.max(cx, cy) * 1.15);
-    gr.addColorStop(0, 'rgba(0,0,0,0)');
-    gr.addColorStop(1, 'rgba(0,0,0,0.42)');
-    g.fillStyle = gr; g.fillRect(0, 0, VW * TILE, VH * TILE);
-  })();
-
-  // ── состояние ──
-  var hero = null, heroX = 0, heroY = 0, tx = 0, ty = 0, moving = false, steps = 0;
-  var prevHeroX = 0, prevHeroY = 0;
-  var camX = 0, camY = 0, prevCamX = 0, prevCamY = 0;
-
-  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
-
-  function regionName(x, y) {
-    var t = map.tiles, ci = Math.round(x), cj = Math.round(y);
-    var water = 0, cliff = 0, tree = 0, moss = 0, sand = 0, n = 0;
-    for (var j = -3; j <= 3; j++) for (var k = -3; k <= 3; k++) {
-      var nx = ci + k, ny = cj + j;
-      if (!inb(nx, ny)) continue;
-      var v = t[ny][nx]; n++;
-      if (v === WATER) water++;
-      else if (v === CLIFF) cliff++;
-      else if (v === TREE) tree++;
-      else if (v === MOSS) moss++;
-      else if (v === SAND) sand++;
+  /* снаряды */
+  for (var k = r.proj.length - 1; k >= 0; k--) {
+    var pr = r.proj[k];
+    pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
+    if (pr.life <= 0 || solidAt(pr.x, pr.y)) { r.proj.splice(k, 1); continue; }
+    if (pr.who === 'enemy' && p.alive && dist(pr.x, pr.y, p.x, p.y) < pr.r + p.r) {
+      hurtPlayer(pr.dmg); r.proj.splice(k, 1);
     }
-    if (water / n > 0.22) return 'Берег';
-    if (cliff / n > 0.12) return 'Скалы';
-    if (tree / n > 0.30) return 'Лес';
-    if (moss / n > 0.35) return 'Низина';
-    if (sand / n > 0.40) return 'Отмель';
-    return 'Луг';
   }
 
-  // ── камера + движение: один фиксированный шаг ──
-  function update() {
-    prevHeroX = heroX; prevHeroY = heroY;
-    prevCamX = camX; prevCamY = camY;
-
-    if (moving) {
-      var dx = tx - heroX, dy = ty - heroY, dist = Math.hypot(dx, dy);
-      var stepLen = MOVE_SPEED * STEP / 1000;
-      if (dist <= stepLen) { heroX = tx; heroY = ty; moving = false; }
-      else { heroX += dx / dist * stepLen; heroY += dy / dist * stepLen; }
+  /* дроп */
+  for (var m2 = r.drops.length - 1; m2 >= 0; m2--) {
+    var dr = r.drops[m2];
+    dr.t += dt;
+    var dd2 = dist(dr.x, dr.y, p.x, p.y);
+    if (dd2 < 95 && p.alive) {
+      var aa = angTo(dr.x, dr.y, p.x, p.y), sp2 = 120 + (95 - dd2) * 2.2;
+      dr.x += Math.cos(aa) * sp2 * dt; dr.y += Math.sin(aa) * sp2 * dt;
     }
-
-    var tcx = clamp(heroX - (VW - 1) / 2, 0, MW - VW);
-    var tcy = clamp(heroY - (VH - 1) / 2, 0, MH - VH);
-    camX += (tcx - camX) * CAM_LERP;
-    camY += (tcy - camY) * CAM_LERP;
+    if (dd2 < 20 && p.alive) {
+      if (dr.type === 'gold') { game.goldRun += dr.v; text(p.x, p.y - 26, '+' + dr.v, '#ffd24a'); }
+      else {
+        var add = Math.max(1, Math.round(dr.v * stats().tokenMul));
+        game.tokensRun += add;
+        save.tokens += add;
+        persist();
+        text(p.x, p.y - 26, '+' + add + ' ток', '#63d8ff');
+      }
+      r.drops.splice(m2, 1);
+    }
   }
 
-  function render(now, alpha) {
-    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-
-    var cxp = prevCamX + (camX - prevCamX) * alpha;
-    var cyp = prevCamY + (camY - prevCamY) * alpha;
-    var ox = Math.round(cxp * TILE), oy = Math.round(cyp * TILE);
-
-    ctx.fillStyle = '#0b0d12';
-    ctx.fillRect(0, 0, VW * TILE, VH * TILE);
-    ctx.drawImage(ground, ox, oy, VW * TILE, VH * TILE, 0, 0, VW * TILE, VH * TILE);
-
-    // вода — мерцание, огонь — пламя: оверлеи поверх земли
-    var wf = (Math.floor(now / 420)) % waterFrames.length;
-    var ff = (Math.floor(now / 170)) % fireFrames.length;
-    var i, sx, sy;
-    for (i = 0; i < waterTiles.length; i++) {
-      var w = waterTiles[i];
-      sx = w.x * TILE - ox; sy = w.y * TILE - oy;
-      if (sx < -TILE || sy < -TILE || sx >= VW * TILE || sy >= VH * TILE) continue;
-      ctx.drawImage(waterFrames[(wf + w.x + w.y) % waterFrames.length], sx, sy);
+  /* сундук */
+  if (r.chest && !r.chest.opened) {
+    r.chest.t += dt;
+    if (dist(r.chest.x, r.chest.y, p.x, p.y) < 34 && p.alive) {
+      r.chest.opened = true;
+      game.goldRun += 8;
+      p.hp = Math.min(p.maxHp, p.hp + 25);
+      text(r.chest.x, r.chest.y - 24, '+8 золота, +25 HP', '#ffd24a');
+      spark(r.chest.x, r.chest.y, '#ffd24a', 14);
+      if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred('light'); } catch (e) {} }
     }
-    for (i = 0; i < fireTiles.length; i++) {
-      var f = fireTiles[i];
-      sx = f.x * TILE - ox; sy = f.y * TILE - oy;
-      if (sx < -TILE || sy < -TILE || sx >= VW * TILE || sy >= VH * TILE) continue;
-      ctx.drawImage(fireFrames[ff], sx, sy);
-    }
+  }
 
-    // тёплый свет от костра
-    var fl = 0.86 + 0.14 * Math.sin(now / 140) + 0.06 * Math.sin(now / 47);
-    var lx = map.fire.x * TILE + TILE / 2 - ox, ly = map.fire.y * TILE + TILE / 2 - oy;
-    if (lx > -LIGHT_R - TILE && ly > -LIGHT_R - TILE && lx < VW * TILE + LIGHT_R && ly < VH * TILE + LIGHT_R) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.85 * fl;
-      ctx.drawImage(lightCv, lx - LIGHT_R, ly - LIGHT_R);
+  /* эффекты */
+  for (var f = r.fx.length - 1; f >= 0; f--) {
+    var o = r.fx[f];
+    o.life -= dt;
+    if (o.type === 'dot') { o.x += o.vx * dt; o.y += o.vy * dt; o.vx *= 0.92; o.vy *= 0.92; }
+    if (o.type === 'text') { o.y += o.vy * dt; o.vy *= 0.94; }
+    if (o.type === 'trail') {
+      if (p.alive && dist(o.x, o.y, p.x, p.y) < 20 && p.inv <= 0) hurtPlayer(10);
+    }
+    if (o.life <= 0) r.fx.splice(f, 1);
+  }
+
+  /* переходы */
+  if (p.alive && game.fade <= 0) {
+    if (p.x > PX - 52 && p.y > 150 && p.y < 236 && r.cleared && game.roomIdx < 4) {
+      if (game.roomIdx === 3 && !stats().gate) {
+        if (game.msgT <= 0) { game.msg = 'НУЖЕН «СДВИГ РЕАЛЬНОСТИ»'; game.msgT = 2; }
+        p.x = PX - 56;
+      } else goRoom(1);
+    } else if (p.x < 44 && game.roomIdx > 0 && p.y > 150 && p.y < 236) goRoom(-1);
+  }
+}
+
+function goRoom(dir) {
+  game.pendingRoom = clamp(game.roomIdx + dir, 0, 4);
+  game.fade = 0.28;
+}
+
+function updateBoss(b, dt) {
+  var p = game.player, r = game.room;
+  var a = angTo(b.x, b.y, p.x, p.y), d = dist(b.x, b.y, p.x, p.y);
+  b.teleg -= dt;
+  if (b.mode === 'idle') {
+    if (d > 100) moveCircle(b, Math.cos(a) * 34 * dt, Math.sin(a) * 34 * dt, b.r, true);
+    b.atk -= dt;
+    if (b.atk <= 0 && p.alive) {
+      b.atk = rnd(2.1, 2.8);
+      if (Math.random() < 0.55) { b.mode = 'fan'; b.teleg = 0.45; }
+      else { b.mode = 'charge'; b.teleg = 0.55; b.dirx = Math.cos(a); b.diry = Math.sin(a); }
+    }
+  } else if (b.mode === 'fan') {
+    if (b.teleg <= 0) {
+      var sp = 150 * (1 + 0.1 * stats().corruption);
+      for (var i = -4; i <= 4; i++) {
+        var aa = a + i * 0.19;
+        r.proj.push({ x: b.x, y: b.y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, r: 5, dmg: 10, who: 'enemy', life: 4 });
+      }
+      game.shake = 5;
+      b.mode = 'idle';
+    }
+  } else if (b.mode === 'charge') {
+    if (b.teleg <= 0) {
+      b.mode = 'dash'; b.dashT = 0.45; b.trailCd = 0;
+      game.shake = 6;
+    }
+  } else if (b.mode === 'dash') {
+    b.dashT -= dt;
+    moveCircle(b, b.dirx * 470 * dt, b.diry * 470 * dt, b.r, true);
+    b.trailCd -= dt;
+    if (b.trailCd <= 0) { b.trailCd = 0.07; fx({ type: 'trail', x: b.x, y: b.y, life: 1.1, col: '#ff5a8a' }); }
+    if (d < b.r + p.r && p.alive) hurtPlayer(12);
+    if (b.dashT <= 0) { b.mode = 'idle'; b.atk = rnd(1.6, 2.2); }
+  }
+  if (d < b.r + p.r - 6 && p.alive) hurtPlayer(5);
+}
+
+/* ---------- фон комнаты ---------- */
+function glyph(g, x, y, s, col) {
+  g.fillStyle = col;
+  for (var i = 0; i < 6; i++) {
+    if (Math.random() < 0.6) g.fillRect(x + Math.floor(Math.random() * s), y + Math.floor(Math.random() * s), 2, 2);
+  }
+}
+
+function renderRoomBg(r) {
+  var cv = document.createElement('canvas');
+  cv.width = PX; cv.height = PX;
+  var g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  /* пол */
+  for (var y = 1; y < N - 1; y++) {
+    for (var x = 1; x < N - 1; x++) {
+      if (r.tiles[y][x] === 2) continue;
+      var v = (x * 7 + y * 13) % 5;
+      g.fillStyle = ['#1c2735', '#1f2b3a', '#1a2532', '#212e3d', '#1d2836'][v];
+      g.fillRect(x * T, y * T, T, T);
+      g.fillStyle = 'rgba(90,140,180,0.045)';
+      g.fillRect(x * T, y * T, T, 1);
+      g.fillRect(x * T, y * T, 1, T);
+      if ((x * 3 + y * 5) % 11 === 0) glyph(g, x * T + 6, y * T + 6, 20, 'rgba(99,216,255,0.13)');
+      if ((x + y) % 7 === 0) { g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(x * T + 8, y * T + 22, 10, 1); }
+    }
+  }
+  /* стены */
+  for (var wy = 0; wy < N; wy++) {
+    for (var wx = 0; wx < N; wx++) {
+      if (r.tiles[wy][wx] !== 1) continue;
+      g.fillStyle = '#0c131c'; g.fillRect(wx * T, wy * T, T, T);
+      g.fillStyle = '#151f2b'; g.fillRect(wx * T + 1, wy * T + 1, T - 2, T - 2);
+      g.fillStyle = '#22303f'; g.fillRect(wx * T + 1, wy * T + 1, T - 2, 3);
+      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(wx * T + 1, wy * T + T - 4, T - 2, 3);
+      if ((wx * 5 + wy * 3) % 4 === 0) { g.fillStyle = 'rgba(99,216,255,0.07)'; g.fillRect(wx * T + 6, wy * T + 10, T - 12, 2); }
+    }
+  }
+  /* препятствия */
+  for (var oy = 0; oy < N; oy++) {
+    for (var ox = 0; ox < N; ox++) {
+      if (r.tiles[oy][ox] !== 2) continue;
+      var bx = ox * T, by = oy * T;
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(bx + 3, by + 6, 28, 26);
+      g.fillStyle = '#2b3547'; g.fillRect(bx + 3, by + 2, 26, 28);
+      g.fillStyle = '#39465c'; g.fillRect(bx + 3, by + 2, 26, 4);
+      g.fillStyle = '#1d2532'; g.fillRect(bx + 6, by + 9, 20, 3);
+      g.fillRect(bx + 6, by + 15, 20, 3);
+      g.fillRect(bx + 6, by + 21, 20, 3);
+      g.fillStyle = '#39e7c8'; g.fillRect(bx + 24, by + 10, 2, 2);
+      g.fillStyle = '#ff5a5a'; g.fillRect(bx + 24, by + 16, 2, 2);
+    }
+  }
+  return cv;
+}
+
+/* ---------- спрайты ---------- */
+function drawKnight(px, py, ang, walk, flash, alpha) {
+  var flip = Math.cos(ang) < -0.05 ? -1 : 1;
+  ctx.save();
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.translate(px, py);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath(); ctx.ellipse(0, 14, 12, 5, 0, 0, 6.283); ctx.fill();
+  ctx.scale(flip, 1);
+  var bob = Math.sin(walk * 9) * 1.5;
+  ctx.translate(0, bob);
+  /* плащ */
+  ctx.fillStyle = '#7a2331'; ctx.fillRect(-10, -8, 20, 17);
+  ctx.fillStyle = '#94293a'; ctx.fillRect(-10, -8, 4, 17);
+  /* ноги */
+  var lo = Math.sin(walk * 9) * 2.5;
+  ctx.fillStyle = '#2b3450'; ctx.fillRect(-7, 5 + lo, 6, 9); ctx.fillRect(1, 5 - lo, 6, 9);
+  ctx.fillStyle = '#3a4767'; ctx.fillRect(-7, 5 + lo, 6, 3); ctx.fillRect(1, 5 - lo, 6, 3);
+  /* торс */
+  ctx.fillStyle = '#8d94a8'; ctx.fillRect(-9, -7, 18, 13);
+  ctx.fillStyle = '#b3b9c9'; ctx.fillRect(-9, -7, 18, 3);
+  ctx.fillStyle = '#5f6577'; ctx.fillRect(-9, 4, 18, 2);
+  ctx.fillStyle = '#39e7c8'; ctx.fillRect(-2, -2, 5, 4);
+  /* плечи */
+  ctx.fillStyle = '#9aa1b5'; ctx.fillRect(-13, -8, 5, 6); ctx.fillRect(8, -8, 5, 6);
+  /* шлем */
+  ctx.fillStyle = '#a6adc0'; ctx.fillRect(-6, -18, 12, 11);
+  ctx.fillStyle = '#7d8497'; ctx.fillRect(-6, -18, 12, 2);
+  ctx.fillStyle = '#0b1219'; ctx.fillRect(-5, -13, 10, 3);
+  ctx.fillStyle = '#63d8ff'; ctx.fillRect(-4, -13, 3, 2); ctx.fillRect(1, -13, 3, 2);
+  /* меч */
+  ctx.fillStyle = '#cfd6e6'; ctx.fillRect(9, -12, 3, 22);
+  ctx.fillStyle = '#eef2fb'; ctx.fillRect(9, -12, 1, 22);
+  ctx.fillStyle = '#8a6b2a'; ctx.fillRect(7, 9, 7, 3);
+  if (flash > 0) {
+    ctx.globalAlpha = Math.min(1, flash * 4) * 0.85;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-14, -20, 28, 34);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+function drawSector(e) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 12, 11, 4, 0, 0, 6.283); ctx.fill();
+  var wob = Math.sin(e.t * 4) * 2;
+  ctx.fillStyle = '#4d6b3a'; ctx.fillRect(-9, -10 + wob, 18, 20);
+  ctx.fillStyle = '#6d9648'; ctx.fillRect(-7, -8 + wob, 14, 14);
+  ctx.fillStyle = '#3a5228'; ctx.fillRect(-9, 6 + wob, 18, 3);
+  ctx.fillStyle = '#243318'; ctx.fillRect(-6, 3 + wob, 12, 2);
+  ctx.fillStyle = '#ff4d4d'; ctx.fillRect(-5, -4 + wob, 3, 3); ctx.fillRect(3, -4 + wob, 3, 3);
+  ctx.fillStyle = '#c8ff8a'; ctx.fillRect(-5, -3 + wob, 1, 1); ctx.fillRect(4, -3 + wob, 1, 1);
+  if (e.fuse > 0) { ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.5; ctx.fillRect(-10, -12, 20, 24); ctx.globalAlpha = 1; }
+  if (e.flash > 0) { ctx.fillStyle = '#fff'; ctx.globalAlpha = e.flash * 4; ctx.fillRect(-11, -13, 22, 26); ctx.globalAlpha = 1; }
+  ctx.restore();
+}
+
+function drawBot(e) {
+  ctx.save();
+  ctx.translate(e.x, e.y + Math.sin(e.t * 5) * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(0, 14, 10, 4, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#3b3f57'; ctx.fillRect(-11, -7, 22, 14);
+  ctx.fillStyle = '#565b7d'; ctx.fillRect(-11, -7, 22, 4);
+  ctx.fillStyle = '#262a3b'; ctx.fillRect(-11, 4, 22, 3);
+  ctx.fillStyle = '#ff4d6b'; ctx.fillRect(-3, -3, 6, 5);
+  ctx.fillStyle = '#ffd0d8'; ctx.fillRect(-2, -2, 2, 2);
+  ctx.fillStyle = '#7d8497'; ctx.fillRect(-14, -12, 6, 3); ctx.fillRect(8, -12, 6, 3);
+  ctx.fillStyle = 'rgba(200,220,255,0.25)'; ctx.fillRect(-14, -13, 6, 1); ctx.fillRect(8, -13, 6, 1);
+  if (e.flash > 0) { ctx.fillStyle = '#fff'; ctx.globalAlpha = e.flash * 4; ctx.fillRect(-12, -9, 24, 18); ctx.globalAlpha = 1; }
+  ctx.restore();
+}
+
+function drawVirus(e) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  var s = e.fuse > 0 ? 1 + (0.5 - e.fuse) * 0.6 : 1;
+  ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0, 10, 9, 3.5, 0, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#6a3fbf'; ctx.lineWidth = 2;
+  for (var i = 0; i < 4; i++) {
+    var a = 0.6 + i * 0.55 + Math.sin(e.t * 12) * 0.12;
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * 11, Math.sin(a) * 11);
+    ctx.moveTo(0, 0); ctx.lineTo(Math.cos(Math.PI - a) * 11, Math.sin(Math.PI - a) * 11);
+    ctx.stroke();
+  }
+  var blink = e.fuse > 0 ? (Math.sin(e.t * 40) > 0 ? '#ffffff' : '#ff3b6b') : '#c86bff';
+  ctx.fillStyle = '#2a2140'; ctx.fillRect(-7, -6, 14, 12);
+  ctx.fillStyle = blink; ctx.fillRect(-4, -3, 8, 6);
+  if (e.flash > 0) { ctx.fillStyle = '#fff'; ctx.globalAlpha = e.flash * 4; ctx.fillRect(-9, -8, 18, 16); ctx.globalAlpha = 1; }
+  ctx.restore();
+}
+
+function drawBoss(b) {
+  ctx.save();
+  ctx.translate(b.x, b.y + Math.sin(b.t * 1.8) * 3);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(0, 44, 40, 10, 0, 0, 6.283); ctx.fill();
+  if (b.teleg > 0) {
+    ctx.strokeStyle = 'rgba(255,90,138,' + (0.3 + Math.sin(b.t * 30) * 0.25) + ')';
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 52, 0, 6.283); ctx.stroke();
+  }
+  /* корпус */
+  ctx.fillStyle = '#2a2f45'; ctx.fillRect(-34, -34, 68, 68);
+  ctx.fillStyle = '#3b425e'; ctx.fillRect(-34, -34, 68, 8);
+  ctx.fillStyle = '#1b2032'; ctx.fillRect(-34, 26, 68, 8);
+  ctx.fillStyle = '#4a5273'; ctx.fillRect(-38, -20, 6, 40); ctx.fillRect(32, -20, 6, 40);
+  /* кабели */
+  ctx.strokeStyle = '#5a4b7d'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-30, -34); ctx.quadraticCurveTo(-44, -50, -28, -58); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(30, -34); ctx.quadraticCurveTo(44, -50, 28, -58); ctx.stroke();
+  /* глаз */
+  var glow = 0.6 + Math.sin(b.t * 3) * 0.25;
+  ctx.fillStyle = 'rgba(255,90,138,' + (0.18 + glow * 0.2) + ')';
+  ctx.beginPath(); ctx.arc(0, 0, 30, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#12151f'; ctx.fillRect(-16, -10, 32, 20);
+  ctx.fillStyle = '#ff5a8a'; ctx.fillRect(-11, -6, 22, 12);
+  ctx.fillStyle = '#ffd6e2'; ctx.fillRect(-7, -3, 6, 4);
+  /* вентиляция */
+  ctx.fillStyle = '#171c2b';
+  for (var i = 0; i < 4; i++) ctx.fillRect(-28 + i * 15, 30, 10, 3);
+  if (b.flash > 0) { ctx.fillStyle = '#fff'; ctx.globalAlpha = b.flash * 3; ctx.fillRect(-38, -38, 76, 76); ctx.globalAlpha = 1; }
+  ctx.restore();
+}
+
+function drawMachine(m, t) {
+  var pulse = 0.6 + Math.sin(t * 2) * 0.4;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.ellipse(0, 56, 40, 10, 0, 0, 6.283); ctx.fill();
+  /* кабели */
+  ctx.strokeStyle = '#2a4d5c'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-26, 44); ctx.quadraticCurveTo(-46, 46, -50, 26); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(26, 44); ctx.quadraticCurveTo(46, 46, 50, 26); ctx.stroke();
+  /* корпус */
+  ctx.fillStyle = '#1e2a3a'; ctx.fillRect(-34, -44, 68, 92);
+  ctx.fillStyle = '#2b3c50'; ctx.fillRect(-34, -44, 68, 10);
+  ctx.fillStyle = '#16202c'; ctx.fillRect(-34, 36, 68, 12);
+  /* реактор */
+  ctx.fillStyle = 'rgba(99,216,255,' + (0.10 + pulse * 0.16) + ')';
+  ctx.beginPath(); ctx.arc(0, -6, 36, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#0d1620'; ctx.fillRect(-24, -30, 48, 48);
+  ctx.fillStyle = 'rgba(99,216,255,' + (0.35 + pulse * 0.5) + ')'; ctx.fillRect(-16, -22, 32, 32);
+  ctx.fillStyle = 'rgba(230,255,255,' + (0.5 + pulse * 0.5) + ')'; ctx.fillRect(-8, -14, 16, 16);
+  /* трубки */
+  ctx.fillStyle = '#39e7c8';
+  ctx.fillRect(-30, 24, 60, 3);
+  for (var i = 0; i < 5; i++) { ctx.globalAlpha = 0.4 + ((t * 2 + i * 0.4) % 1) * 0.6; ctx.fillRect(-28 + i * 12, 22, 5, 7); }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function drawChest(c, t) {
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 12, 15, 5, 0, 0, 6.283); ctx.fill();
+  if (!c.opened) {
+    ctx.fillStyle = '#6b4a24'; ctx.fillRect(-14, -8, 28, 18);
+    ctx.fillStyle = '#8a5f2e'; ctx.fillRect(-14, -8, 28, 5);
+    ctx.fillStyle = '#c9a227'; ctx.fillRect(-3, -6, 6, 12);
+    ctx.fillStyle = '#ffe6a0'; ctx.fillRect(-2, -4, 2, 4);
+    ctx.globalAlpha = 0.25 + Math.sin(t * 3) * 0.15;
+    ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(0, 0, 24, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1;
+  } else {
+    ctx.fillStyle = '#4a3419'; ctx.fillRect(-14, 0, 28, 10);
+    ctx.fillStyle = '#5c421f'; ctx.fillRect(-15, -10, 30, 6);
+  }
+  ctx.restore();
+}
+
+function drawDrop(d) {
+  var y = d.y + Math.sin(d.t * 6) * 2;
+  if (d.type === 'gold') {
+    ctx.fillStyle = 'rgba(255,210,74,0.2)'; ctx.beginPath(); ctx.arc(d.x, y, 8, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#ffd24a'; ctx.fillRect(d.x - 4, y - 4, 8, 8);
+    ctx.fillStyle = '#fff2b8'; ctx.fillRect(d.x - 3, y - 3, 3, 3);
+  } else {
+    ctx.fillStyle = 'rgba(99,216,255,0.25)'; ctx.beginPath(); ctx.arc(d.x, y, 9, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#63d8ff'; ctx.beginPath();
+    ctx.moveTo(d.x, y - 6); ctx.lineTo(d.x + 5, y); ctx.lineTo(d.x, y + 6); ctx.lineTo(d.x - 5, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e6fbff'; ctx.fillRect(d.x - 1, y - 3, 2, 4);
+  }
+}
+
+/* ---------- HUD ---------- */
+function bar(x, y, w, h, v, col, bg) {
+  ctx.fillStyle = bg || 'rgba(255,255,255,0.10)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = col;
+  ctx.fillRect(x, y, Math.round(w * clamp(v, 0, 1)), h);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(x, y, Math.round(w * clamp(v, 0, 1)), 1);
+}
+
+function txt(s, x, y, size, col, align, weight) {
+  ctx.font = (weight || 'bold') + ' ' + size + 'px "Courier New",ui-monospace,monospace';
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillText(s, x + 1, y + 1);
+  ctx.fillStyle = col || '#e6edf7';
+  ctx.fillText(s, x, y);
+}
+
+function drawHud() {
+  var p = game.player, st = stats();
+  ctx.fillStyle = '#0a1018';
+  ctx.fillRect(0, 0, W, 56);
+  ctx.fillStyle = 'rgba(99,216,255,0.16)';
+  ctx.fillRect(0, 55, W, 1);
+
+  /* иконка героя */
+  ctx.save();
+  ctx.translate(30, 26);
+  ctx.scale(0.62, 0.62);
+  ctx.fillStyle = '#8d94a8'; ctx.fillRect(-9, -7, 18, 13);
+  ctx.fillStyle = '#a6adc0'; ctx.fillRect(-6, -18, 12, 11);
+  ctx.fillStyle = '#0b1219'; ctx.fillRect(-5, -13, 10, 3);
+  ctx.fillStyle = '#63d8ff'; ctx.fillRect(-4, -13, 3, 2); ctx.fillRect(1, -13, 3, 2);
+  ctx.fillStyle = '#7a2331'; ctx.fillRect(-10, -8, 3, 17);
+  ctx.restore();
+
+  /* HP */
+  txt('HP', 48, 12, 8, '#8fa0b6');
+  bar(64, 8, 96, 9, p.hp / p.maxHp, '#e0453f', 'rgba(224,69,63,0.18)');
+  txt(Math.ceil(p.hp) + '/' + Math.round(p.maxHp), 162, 12, 8, '#c9d4e2');
+
+  /* энергия рывка */
+  txt('EN', 48, 26, 8, '#8fa0b6');
+  var dashReady = st.dash ? clamp(1 - p.dashCd / 2.6, 0, 1) : 0;
+  bar(64, 22, 96, 6, dashReady, st.dash ? '#3aa9e8' : '#39445a', 'rgba(58,169,232,0.14)');
+  if (!st.dash) txt('—', 162, 26, 8, '#5c6a80');
+
+  /* золото и токены */
+  ctx.fillStyle = '#ffd24a'; ctx.fillRect(48, 36, 7, 7);
+  ctx.fillStyle = '#fff2b8'; ctx.fillRect(49, 37, 2, 2);
+  txt(fmt(game.goldRun), 60, 40, 10, '#ffd24a');
+
+  ctx.fillStyle = '#63d8ff';
+  ctx.beginPath(); ctx.moveTo(104, 33); ctx.lineTo(108, 39); ctx.lineTo(104, 45); ctx.lineTo(100, 39); ctx.closePath(); ctx.fill();
+  txt(fmt(save.tokens + game.tokensRun), 113, 40, 10, '#63d8ff');
+
+  /* мини-карта */
+  var mx = 298, my = 10;
+  for (var i = 0; i < 5; i++) {
+    var x = mx + i * 11;
+    ctx.fillStyle = i === game.roomIdx ? '#63d8ff' : (i === 0 ? '#2b3a4d' : '#1b2635');
+    ctx.fillRect(x, my, 9, 9);
+    if (i === game.roomIdx) { ctx.fillStyle = '#e6fbff'; ctx.fillRect(x + 3, my + 3, 3, 3); }
+    if (i === 4) {
+      ctx.fillStyle = i === game.roomIdx ? '#0a1018' : '#8fa0b6';
+      ctx.fillRect(x + 2, my + 3, 5, 1); ctx.fillRect(x + 3, my + 4, 3, 3);
+    }
+    if (i < 4 && game.rooms[i] && game.rooms[i].cleared) {
+      ctx.fillStyle = 'rgba(99,216,255,0.35)'; ctx.fillRect(x + 9, my + 4, 2, 1);
+    }
+  }
+
+  /* шкала искажения */
+  var cor = st.corruption;
+  txt('ИСКАЖЕНИЕ', 298, 26, 7, '#7d8ea6', 'left');
+  bar(298, 33, 54, 4, cor / 5, '#c86bff', 'rgba(200,107,255,0.16)');
+  txt(cor + '/5', 298, 44, 8, '#c86bff');
+}
+
+function drawControls() {
+  var p = game.player, st = stats();
+  ctx.save();
+  /* джойстик */
+  if (input.touch) {
+    ctx.strokeStyle = 'rgba(99,216,255,0.20)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(input.bx, input.by, JOY_R, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = 'rgba(99,216,255,0.07)';
+    ctx.beginPath(); ctx.arc(input.bx, input.by, JOY_R, 0, 6.283); ctx.fill();
+    var kx = input.bx + (input.x) * JOY_R * 0.66, ky = input.by + (input.y) * JOY_R * 0.66;
+    ctx.fillStyle = 'rgba(99,216,255,0.30)';
+    ctx.beginPath(); ctx.arc(kx, ky, 22, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = 'rgba(180,240,255,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+  } else {
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(92, 552, JOY_R, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.beginPath(); ctx.arc(92, 552, JOY_R, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(200,220,240,0.18)';
+    ctx.beginPath(); ctx.arc(92, 552, 20, 0, 6.283); ctx.fill();
+    txt('ХОД', 92, 626, 8, 'rgba(180,200,220,0.35)', 'center');
+  }
+  /* рывок */
+  var ready = st.dash && p.dashCd <= 0;
+  ctx.save();
+  ctx.translate(DASH_POS.x, DASH_POS.y);
+  ctx.fillStyle = st.dash ? (ready ? 'rgba(99,216,255,0.16)' : 'rgba(99,216,255,0.05)') : 'rgba(255,255,255,0.04)';
+  ctx.beginPath(); ctx.arc(0, 0, DASH_R, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = st.dash ? (ready ? 'rgba(99,216,255,0.75)' : 'rgba(99,216,255,0.25)') : 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, DASH_R, 0, 6.283); ctx.stroke();
+  if (st.dash && p.dashCd > 0) {
+    ctx.strokeStyle = 'rgba(99,216,255,0.85)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, DASH_R - 1, -1.5708, -1.5708 + 6.283 * (1 - p.dashCd / 2.6)); ctx.stroke();
+  }
+  ctx.fillStyle = st.dash ? 'rgba(230,251,255,0.9)' : 'rgba(140,155,175,0.45)';
+  ctx.beginPath();
+  ctx.moveTo(-10, 0); ctx.lineTo(6, 0); ctx.lineTo(0, -7); ctx.moveTo(-10, 0); ctx.lineTo(0, 7);
+  ctx.lineWidth = 3; ctx.strokeStyle = st.dash ? 'rgba(230,251,255,0.9)' : 'rgba(140,155,175,0.4)'; ctx.stroke();
+  ctx.restore();
+  /* подсказка */
+  if (game.msgT > 0) {
+    ctx.globalAlpha = Math.min(1, game.msgT * 2);
+    txt(game.msg, W / 2, ROOM_Y + PX + 34, 12, '#63d8ff', 'center');
+    ctx.globalAlpha = 1;
+  } else if (game.roomIdx === 0) {
+    txt('МИРОВАЯ МАШИНА — НАЖМИ НА НЕЁ', W / 2, ROOM_Y + PX + 34, 9, 'rgba(143,160,182,0.8)', 'center');
+  } else if (game.room.cleared && game.roomIdx < 4) {
+    txt('ИДИ В ДВЕРЬ СПРАВА', W / 2, ROOM_Y + PX + 34, 9, 'rgba(143,160,182,0.8)', 'center');
+  }
+  ctx.restore();
+}
+
+/* ---------- модальное окно Машины ---------- */
+var NODE_RECTS = [
+  { x: 52, y: 178, w: 78, h: 66 },
+  { x: 196, y: 178, w: 78, h: 66 },
+  { x: 52, y: 258, w: 78, h: 66 },
+  { x: 196, y: 258, w: 78, h: 66 },
+  { x: 124, y: 340, w: 78, h: 66 }
+];
+var FEED_RECT = { x: 52, y: 420, w: 222, h: 44 };
+var REPAIR_RECT = { x: 52, y: 472, w: 222, h: 40 };
+var CLOSE_RECT = { x: 288, y: 118, w: 30, h: 30 };
+
+function inside(r, x, y) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+
+function drawIcon(kind, cx, cy, col) {
+  ctx.fillStyle = col;
+  if (kind === 'hp') {
+    ctx.fillRect(cx - 7, cy - 2, 14, 5); ctx.fillRect(cx - 2, cy - 7, 5, 14);
+  } else if (kind === 'dmg') {
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.785);
+    ctx.fillRect(-1.5, -9, 3, 18); ctx.fillRect(-5, 7, 10, 3);
+    ctx.restore();
+  } else if (kind === 'dash') {
+    ctx.beginPath(); ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 2, cy - 8); ctx.lineTo(cx + 2, cy - 2);
+    ctx.lineTo(cx + 9, cy - 2); ctx.lineTo(cx - 1, cy + 8); ctx.lineTo(cx - 1, cy + 2); ctx.closePath(); ctx.fill();
+  } else if (kind === 'tok') {
+    ctx.beginPath(); ctx.moveTo(cx, cy - 9); ctx.lineTo(cx + 7, cy); ctx.lineTo(cx, cy + 9); ctx.lineTo(cx - 7, cy); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.strokeStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 8, 0, 6.283); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - 10, cy - 10); ctx.lineTo(cx + 10, cy + 10); ctx.stroke();
+  }
+}
+
+function drawMachineModal() {
+  var st = stats();
+  ctx.fillStyle = 'rgba(3,6,10,0.88)';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#0d141d'; ctx.fillRect(28, 104, 304, 452);
+  ctx.strokeStyle = 'rgba(99,216,255,0.45)'; ctx.lineWidth = 2; ctx.strokeRect(28, 104, 304, 452);
+  ctx.fillStyle = 'rgba(99,216,255,0.10)'; ctx.fillRect(28, 104, 304, 34);
+
+  txt('МИРОВАЯ МАШИНА', 44, 122, 13, '#e6fbff');
+  txt('ТОКЕНЫ: ' + save.tokens, 44, 152, 10, '#63d8ff');
+
+  /* связи */
+  ctx.strokeStyle = 'rgba(99,216,255,0.22)'; ctx.lineWidth = 2;
+  function link(a, b) {
+    ctx.beginPath();
+    ctx.moveTo(NODE_RECTS[a].x + NODE_RECTS[a].w / 2, NODE_RECTS[a].y + NODE_RECTS[a].h / 2);
+    ctx.lineTo(NODE_RECTS[b].x + NODE_RECTS[b].w / 2, NODE_RECTS[b].y + NODE_RECTS[b].h / 2);
+    ctx.stroke();
+  }
+  link(0, 1); link(0, 2); link(1, 3); link(2, 4); link(3, 4);
+
+  for (var i = 0; i < 5; i++) {
+    var r = NODE_RECTS[i], n = NODES[i], owned = save.nodes[i], sel = game.sel === i;
+    ctx.fillStyle = owned ? 'rgba(57,231,200,0.14)' : (sel ? 'rgba(99,216,255,0.12)' : '#131c27');
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = owned ? '#39e7c8' : (sel ? '#63d8ff' : 'rgba(120,140,165,0.35)');
+    ctx.lineWidth = owned || sel ? 2 : 1;
+    ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    drawIcon(n.icon, r.x + 39, r.y + 24, owned ? '#39e7c8' : (save.tokens >= n.cost ? '#63d8ff' : '#5d6b80'));
+    txt(n.name, r.x + 39, r.y + 46, 9, owned ? '#39e7c8' : '#c6d3e2', 'center');
+    txt(owned ? 'АКТИВЕН' : n.cost + ' ТОК', r.x + 39, r.y + 58, 8, owned ? '#39e7c8' : '#8fa0b6', 'center');
+  }
+
+  var selNode = game.sel >= 0 ? NODES[game.sel] : null;
+  if (selNode) txt(selNode.desc, W / 2, 414, 9, '#8fa0b6', 'center');
+
+  var canBuy = selNode && !save.nodes[game.sel] && save.tokens >= selNode.cost;
+  var label = selNode ? (save.nodes[game.sel] ? 'УЖЕ АКТИВЕН' : 'НАКОРМИТЬ МАШИНУ (' + selNode.cost + ')') : 'ВЫБЕРИ УЗЕЛ';
+  ctx.fillStyle = canBuy ? 'rgba(57,231,200,0.18)' : 'rgba(120,140,165,0.10)';
+  ctx.fillRect(FEED_RECT.x, FEED_RECT.y, FEED_RECT.w, FEED_RECT.h);
+  ctx.strokeStyle = canBuy ? '#39e7c8' : 'rgba(120,140,165,0.35)';
+  ctx.lineWidth = 2; ctx.strokeRect(FEED_RECT.x + 0.5, FEED_RECT.y + 0.5, FEED_RECT.w - 1, FEED_RECT.h - 1);
+  txt(label, FEED_RECT.x + FEED_RECT.w / 2, FEED_RECT.y + 23, 10, canBuy ? '#39e7c8' : '#7d8ea6', 'center');
+
+  var canRepair = game.goldRun >= 10 && game.player.hp < game.player.maxHp;
+  ctx.fillStyle = canRepair ? 'rgba(255,210,74,0.12)' : 'rgba(120,140,165,0.08)';
+  ctx.fillRect(REPAIR_RECT.x, REPAIR_RECT.y, REPAIR_RECT.w, REPAIR_RECT.h);
+  ctx.strokeStyle = canRepair ? '#ffd24a' : 'rgba(120,140,165,0.30)';
+  ctx.lineWidth = 2; ctx.strokeRect(REPAIR_RECT.x + 0.5, REPAIR_RECT.y + 0.5, REPAIR_RECT.w - 1, REPAIR_RECT.h - 1);
+  txt('РЕМОНТ +30 HP — 10 ЗОЛОТА', REPAIR_RECT.x + REPAIR_RECT.w / 2, REPAIR_RECT.y + 21, 9, canRepair ? '#ffd24a' : '#7d8ea6', 'center');
+
+  txt('НАКОРМИЛ: ' + st.corruption + '/5 · ИСКАЖЕНИЕ РАСТЁТ', W / 2, 530, 8, '#7d8ea6', 'center');
+
+  ctx.strokeStyle = 'rgba(200,220,240,0.5)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(CLOSE_RECT.x + 9, CLOSE_RECT.y + 9); ctx.lineTo(CLOSE_RECT.x + 21, CLOSE_RECT.y + 21);
+  ctx.moveTo(CLOSE_RECT.x + 21, CLOSE_RECT.y + 9); ctx.lineTo(CLOSE_RECT.x + 9, CLOSE_RECT.y + 21); ctx.stroke();
+}
+
+/* ---------- оверлеи ---------- */
+function drawOverlay() {
+  if (game.state === 'dead') {
+    ctx.fillStyle = 'rgba(3,6,10,0.78)'; ctx.fillRect(0, 0, W, H);
+    txt('ЗАБЕГ ОКОНЧЕН', W / 2, 258, 18, '#ff6b6b', 'center');
+    txt('токенов собрано: ' + game.tokensRun, W / 2, 296, 11, '#63d8ff', 'center');
+    txt('золото сгорело: ' + game.goldRun, W / 2, 318, 11, '#ffd24a', 'center');
+    if (game.deadT <= 0) {
+      ctx.globalAlpha = 0.6 + Math.sin(game.t * 4) * 0.4;
+      txt('НАЖМИ, ЧТОБЫ ВЕРНУТЬСЯ К МАШИНЕ', W / 2, 380, 10, '#e6edf7', 'center');
+      ctx.globalAlpha = 1;
+    }
+  } else if (game.state === 'win') {
+    ctx.fillStyle = 'rgba(3,6,10,0.78)'; ctx.fillRect(0, 0, W, H);
+    txt('ЯДРО ПАМЯТИ УНИЧТОЖЕНО', W / 2, 258, 15, '#ff7bd5', 'center');
+    txt('токенов собрано: ' + game.tokensRun, W / 2, 296, 11, '#63d8ff', 'center');
+    if (game.deadT <= 0) {
+      ctx.globalAlpha = 0.6 + Math.sin(game.t * 4) * 0.4;
+      txt('НАЖМИ, ЧТОБЫ ВЕРНУТЬСЯ К МАШИНЕ', W / 2, 380, 10, '#e6edf7', 'center');
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+/* ---------- ввод ---------- */
+var input = { x: 0, y: 0, bx: 92, by: 552, touch: false, ids: {}, keys: {} };
+var keys = input.keys;
+
+function toLogical(ev) {
+  var r = canvas.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) / (r.width / W), y: (ev.clientY - r.top) / (r.height / H) };
+}
+
+function onDown(ev) {
+  ev.preventDefault();
+  var pt = toLogical(ev);
+  if (tg && tg.HapticFeedback && ev.pointerType !== 'mouse') { try { tg.HapticFeedback.selectionChanged(); } catch (e) {} }
+
+  if (game.state === 'dead' || game.state === 'win') {
+    if (game.deadT <= 0) {
+      game.tokensRun = 0; game.goldRun = 0;
+      game.state = 'run';
+      resetRooms();
+      game.player = makePlayer();
+      enterRoom(0, false);
+      game.rooms[0].bg = null;
+    }
+    return;
+  }
+
+  if (game.modal === 'machine') {
+    for (var i = 0; i < 5; i++) {
+      if (inside(NODE_RECTS[i], pt.x, pt.y)) { game.sel = i; return; }
+    }
+    if (inside(FEED_RECT, pt.x, pt.y)) { feedMachine(); return; }
+    if (inside(REPAIR_RECT, pt.x, pt.y)) { repair(); return; }
+    if (inside(CLOSE_RECT, pt.x, pt.y) || pt.y < 104 || pt.y > 552) { closeMachine(); return; }
+    return;
+  }
+
+  /* мир: машина */
+  var p = game.player;
+  if (game.roomIdx === 0 && game.room.machine) {
+    var m = game.room.machine;
+    var mx = ROOM_X + m.x, my = ROOM_Y + m.y;
+    if (Math.abs(pt.x - mx) < 48 && Math.abs(pt.y - my) < 58 && dist(p.x, p.y, m.x, m.y) < 120) {
+      openMachine(); return;
+    }
+  }
+
+  if (pt.y > ROOM_Y + PX + 8) {
+    if (dist(pt.x, pt.y, DASH_POS.x, DASH_POS.y) < DASH_R + 18) { doDash(); return; }
+    if (pt.x < W / 2) {
+      input.ids[ev.pointerId] = 'joy';
+      input.touch = true;
+      input.bx = clamp(pt.x, JOY_R, W / 2 - 20);
+      input.by = clamp(pt.y, ROOM_Y + PX + JOY_R * 0.5, H - JOY_R * 0.5);
+      input.x = 0; input.y = 0;
+      updateJoy(pt);
+    }
+  }
+}
+
+function updateJoy(pt) {
+  var dx = pt.x - input.bx, dy = pt.y - input.by;
+  var m = Math.sqrt(dx * dx + dy * dy);
+  if (m < 6) { input.x = 0; input.y = 0; return; }
+  var k = Math.min(1, m / JOY_R);
+  input.x = (dx / m) * k; input.y = (dy / m) * k;
+}
+
+function onMove(ev) {
+  if (input.ids[ev.pointerId] === 'joy') {
+    ev.preventDefault();
+    updateJoy(toLogical(ev));
+  }
+}
+
+function onUp(ev) {
+  if (input.ids[ev.pointerId] === 'joy') {
+    delete input.ids[ev.pointerId];
+    input.x = 0; input.y = 0;
+    input.touch = false;
+    input.bx = 92; input.by = 552;
+  }
+}
+
+canvas.addEventListener('pointerdown', onDown, { passive: false });
+canvas.addEventListener('pointermove', onMove, { passive: false });
+canvas.addEventListener('pointerup', onUp);
+canvas.addEventListener('pointercancel', onUp);
+canvas.addEventListener('pointerleave', onUp);
+window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+window.addEventListener('keydown', function (e) {
+  var k = e.key.toLowerCase();
+  if (k === 'escape') { if (game.modal) closeMachine(); return; }
+  if (game.modal) return;
+  if (k === ' ' || k === 'shift') { doDash(); e.preventDefault(); return; }
+  if (k === 'e' && game.roomIdx === 0) { openMachine(); return; }
+  keys[k] = true;
+  if (k.indexOf('arrow') === 0) e.preventDefault();
+});
+window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+
+function keyDir() {
+  var x = 0, y = 0;
+  if (keys['a'] || keys['arrowleft'] || keys['ф']) x -= 1;
+  if (keys['d'] || keys['arrowright'] || keys['в']) x += 1;
+  if (keys['w'] || keys['arrowup'] || keys['ц']) y -= 1;
+  if (keys['s'] || keys['arrowdown'] || keys['ы']) y += 1;
+  if (x || y) { var m = Math.sqrt(x * x + y * y); return { x: x / m, y: y / m }; }
+  return null;
+}
+
+/* джойстик/клавиши вместе */
+function readInput() {
+  var k = keyDir();
+  if (k) { input.x = k.x; input.y = k.y; }
+  else if (!input.touch) { input.x = 0; input.y = 0; }
+}
+
+/* ---------- Машина ---------- */
+function openMachine() {
+  game.modal = 'machine';
+  game.sel = -1;
+  if (tg && tg.BackButton) { try { tg.BackButton.show(); tg.BackButton.onClick(closeMachine); } catch (e) {} }
+}
+function closeMachine() {
+  game.modal = null;
+  if (tg && tg.BackButton) { try { tg.BackButton.hide(); tg.BackButton.offClick(closeMachine); } catch (e) {} }
+}
+
+function feedMachine() {
+  var i = game.sel;
+  if (i < 0) return;
+  if (save.nodes[i]) return;
+  var cost = NODES[i].cost;
+  if (save.tokens < cost) {
+    game.msg = 'НЕ ХВАТАЕТ ТОКЕНОВ'; game.msgT = 1.6;
+    if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.notificationOccurred('warning'); } catch (e) {} }
+    return;
+  }
+  save.tokens -= cost;
+  save.nodes[i] = 1;
+  persist();
+  var st = stats();
+  var p = game.player;
+  p.maxHp = st.maxHp; p.dmg = st.dmg;
+  if (i === 0) p.hp = Math.min(p.maxHp, p.hp + 15);
+  if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.notificationOccurred('success'); } catch (e) {} }
+  game.sel = -1;
+}
+
+function repair() {
+  if (game.goldRun < 10) return;
+  var p = game.player;
+  if (p.hp >= p.maxHp) { game.msg = 'ЗДОРОВЬЕ ПОЛНОЕ'; game.msgT = 1.4; return; }
+  game.goldRun -= 10;
+  p.hp = Math.min(p.maxHp, p.hp + 30);
+  if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.notificationOccurred('success'); } catch (e) {} }
+}
+
+/* ---------- отрисовка ---------- */
+function draw() {
+  ctx.setTransform(vpx, 0, 0, vpx, 0, 0);
+  ctx.fillStyle = '#05070c';
+  ctx.fillRect(0, 0, W, H);
+
+  var sh = game.shake > 0 ? (Math.random() - 0.5) * game.shake : 0;
+  var sh2 = game.shake > 0 ? (Math.random() - 0.5) * game.shake : 0;
+  ctx.save();
+  ctx.translate(sh, sh2);
+
+  /* комната */
+  var r = game.room;
+  if (!r.bg) r.bg = renderRoomBg(r);
+  ctx.drawImage(r.bg, ROOM_X, ROOM_Y);
+
+  ctx.save();
+  ctx.translate(ROOM_X, ROOM_Y);
+  ctx.beginPath(); ctx.rect(0, 0, PX, PX); ctx.clip();
+
+  /* двери */
+  function door(x, y, open, forward) {
+    ctx.fillStyle = open ? (forward ? 'rgba(57,231,200,0.85)' : 'rgba(99,216,255,0.7)') : 'rgba(120,140,165,0.30)';
+    ctx.fillRect(x, y, forward ? 6 : 6, 64);
+    if (open) {
+      ctx.fillStyle = 'rgba(57,231,200,0.16)';
+      ctx.fillRect(x - (forward ? 22 : 0), y - 6, 28, 76);
+    }
+  }
+  door(PX - 6, 160, r.cleared, true);
+  if (game.roomIdx > 0) door(0, 160, true, false);
+
+  /* машина, сундук */
+  if (r.machine) drawMachine(r.machine, game.t);
+  if (r.chest) drawChest(r.chest, game.t);
+
+  /* дроп */
+  for (var i = 0; i < r.drops.length; i++) drawDrop(r.drops[i]);
+
+  /* враги */
+  for (var j = 0; j < r.enemies.length; j++) {
+    var e = r.enemies[j];
+    if (e.kind === 'boss') drawBoss(e);
+    else if (e.type === 'sector') drawSector(e);
+    else if (e.type === 'bot') drawBot(e);
+    else drawVirus(e);
+  }
+
+  /* снаряды */
+  for (var k = 0; k < r.proj.length; k++) {
+    var pr = r.proj[k];
+    ctx.fillStyle = 'rgba(255,90,138,0.25)';
+    ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r + 4, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#ff5a8a';
+    ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#ffe0e8'; ctx.fillRect(pr.x - 1, pr.y - 1, 2, 2);
+  }
+
+  /* игрок */
+  var p = game.player;
+  if (p.alive) {
+    if (p.inv > 0 && Math.sin(game.t * 40) > 0) ctx.globalAlpha = 0.45;
+    drawKnight(p.x, p.y, p.ang, p.walk, p.flash);
+    ctx.globalAlpha = 1;
+    if (p.atkAnim > 0) {
+      var prog = 1 - p.atkAnim / 0.22;
+      ctx.save(); ctx.translate(p.x, p.y);
+      ctx.rotate(p.ang);
+      ctx.strokeStyle = 'rgba(230,251,255,' + (0.85 * (1 - prog)) + ')';
+      ctx.lineWidth = 5; ctx.beginPath();
+      ctx.arc(26, 0, 30, -0.9 + prog * 0.5, 0.9 + prog * 0.5); ctx.stroke();
+      ctx.strokeStyle = 'rgba(99,216,255,' + (0.5 * (1 - prog)) + ')';
+      ctx.lineWidth = 2; ctx.beginPath();
+      ctx.arc(26, 0, 38, -0.9 + prog * 0.5, 0.9 + prog * 0.5); ctx.stroke();
       ctx.restore();
     }
+  } else {
+    ctx.globalAlpha = 0.4;
+    drawKnight(p.x, p.y, p.ang, 0, 0, 0.4);
+    ctx.globalAlpha = 1;
+  }
 
-    if (hero) {
-      var hx = prevHeroX + (heroX - prevHeroX) * alpha;
-      var hy = prevHeroY + (heroY - prevHeroY) * alpha;
-      drawHero(ctx, hero, Math.round(hx * TILE - ox), Math.round(hy * TILE - oy) + (moving ? -1 : 0));
+  /* эффекты */
+  for (var f = 0; f < r.fx.length; f++) {
+    var o = r.fx[f], lifeK = o.life / o.max;
+    if (o.type === 'dot') {
+      ctx.globalAlpha = clamp(lifeK, 0, 1);
+      ctx.fillStyle = o.col;
+      ctx.fillRect(o.x - o.size / 2, o.y - o.size / 2, o.size, o.size);
+      ctx.globalAlpha = 1;
+    } else if (o.type === 'ring') {
+      ctx.globalAlpha = clamp(lifeK, 0, 1) * 0.7;
+      ctx.strokeStyle = o.col; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(o.x, o.y, (1 - lifeK) * 40 + 6, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (o.type === 'trail') {
+      ctx.globalAlpha = clamp(lifeK, 0, 1) * 0.8;
+      ctx.fillStyle = 'rgba(255,90,138,0.5)';
+      ctx.beginPath(); ctx.arc(o.x, o.y, 16, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#ff9fc0';
+      ctx.beginPath(); ctx.arc(o.x, o.y, 6, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (o.type === 'slash') {
+      /* рисуется вместе с игроком */
+    } else if (o.type === 'text') {
+      ctx.globalAlpha = clamp(lifeK * 1.4, 0, 1);
+      txt(o.s, o.x, o.y, 10, o.col, 'center');
+      ctx.globalAlpha = 1;
     }
-
-    ctx.drawImage(vignette, 0, 0);
   }
 
-  // ── цикл: фиксированный шаг + рендер с интерполяцией (гафферовский паттерн) ──
-  var lastTime = 0, acc = 0, SCALE = 1;
-  function loop(now) {
-    requestAnimationFrame(loop);
-    if (!hero) { lastTime = 0; acc = 0; return; }
-    if (!lastTime) lastTime = now;
-    var dt = Math.min(100, now - lastTime); // защита от «спирали смерти» после сворачивания
-    lastTime = now;
-    acc += dt;
-    while (acc >= STEP) { update(); acc -= STEP; }
-    render(now, acc / STEP);
+  /* тряска/красная вспышка */
+  ctx.restore();
+
+  /* глитч при искажении */
+  var cor = stats().corruption;
+  if (cor > 0 && Math.random() < 0.02 * cor) {
+    var gy = ROOM_Y + Math.random() * PX, gh = 2 + Math.random() * 6;
+    ctx.globalAlpha = 0.16;
+    ctx.drawImage(canvas, 0, gy * vpx, canvas.width, gh * vpx, ROOM_X + rnd(-6, 6), gy, PX, gh);
+    ctx.globalAlpha = 1;
   }
 
-  function resize() {
-    var dpr = Math.min(3, Math.max(1, Math.floor(window.devicePixelRatio || 1)));
-    if (dpr === SCALE) return;
-    SCALE = dpr;
-    canvas.width = VW * TILE * SCALE;
-    canvas.height = VH * TILE * SCALE;
+  ctx.restore();
+
+  /* затемнение краёв */
+  var vg = ctx.createRadialGradient(W / 2, ROOM_Y + PX / 2, PX * 0.30, W / 2, ROOM_Y + PX / 2, PX * 0.78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, ROOM_Y, W, PX);
+
+  if (game.hurtFlash > 0) {
+    ctx.fillStyle = 'rgba(255,40,40,' + (game.hurtFlash * 0.5) + ')';
+    ctx.fillRect(0, 0, W, H);
   }
 
-  // ── ввод ──
-  function tryMove(dx, dy) {
-    if (!hero || moving) return;
-    var nx = Math.round(heroX) + dx, ny = Math.round(heroY) + dy;
-    if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) return;
-    if (BLOCK[map.tiles[ny][nx]]) {
-      if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred('rigid'); } catch (e) {} }
-      return;
+  drawHud();
+  drawControls();
+  if (game.modal === 'machine') drawMachineModal();
+  drawOverlay();
+
+  if (game.fade > 0) {
+    ctx.fillStyle = 'rgba(3,6,10,' + clamp(game.fade * 3, 0, 1) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+/* ---------- цикл ---------- */
+var last = 0, acc = 0;
+var STEP = 1 / 60;
+
+function frame(ts) {
+  if (!last) last = ts;
+  var dt = (ts - last) / 1000;
+  last = ts;
+  if (dt > 0.25) dt = 0.25;
+  acc += dt;
+  var guard = 0;
+  while (acc >= STEP && guard++ < 5) {
+    tick(STEP);
+    acc -= STEP;
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function tick(dt) {
+  game.t += dt;
+  if (game.shake > 0) game.shake = Math.max(0, game.shake - dt * 26);
+  if (game.msgT > 0) game.msgT -= dt;
+  if (game.hurtFlash > 0) game.hurtFlash -= dt;
+
+  if (game.modal === 'machine') {
+    if (game.player) game.player.walk *= 0.9;
+    input.x = 0; input.y = 0;
+    return;
+  }
+  if (game.state === 'dead' || game.state === 'win') {
+    if (game.deadT > 0) game.deadT -= dt;
+    if (game.state === 'dead') {
+      for (var i = 0; i < game.room.fx.length; i++) {
+        var o = game.room.fx[i];
+        if (o.type === 'dot') { o.x += o.vx * dt; o.y += o.vy * dt; o.vx *= 0.95; o.vy *= 0.95; o.life -= dt; }
+      }
     }
-    tx = nx; ty = ny; moving = true; steps++;
-    document.getElementById('hud-steps').textContent = 'шагов ' + steps;
-    document.getElementById('hud-loc').textContent = regionName(nx, ny);
+    return;
   }
-
-  // ── экраны ──
-  function startGame(h) {
-    hero = h;
-    var st = map.start;
-    heroX = st.x; heroY = st.y; tx = st.x; ty = st.y; moving = false; steps = 0;
-    prevHeroX = heroX; prevHeroY = heroY;
-    camX = clamp(heroX - (VW - 1) / 2, 0, MW - VW);
-    camY = clamp(heroY - (VH - 1) / 2, 0, MH - VH);
-    prevCamX = camX; prevCamY = camY;
-    lastTime = 0; acc = 0;
-    document.getElementById('hud-steps').textContent = 'шагов 0';
-    document.getElementById('hud-loc').textContent = regionName(heroX, heroY);
-    document.getElementById('screen-select').classList.remove('on');
-    document.getElementById('screen-game').classList.add('on');
-    try { localStorage.setItem('rogue_hero', h.id); } catch (e) {}
-    if (tg && tg.BackButton) { try { tg.BackButton.onClick(showSelect); tg.BackButton.show(); } catch (e) {} }
+  if (game.fade > 0) {
+    game.fade -= dt;
+    if (game.fade <= 0 && game.pendingRoom >= 0) {
+      var fwd = game.pendingRoom > game.roomIdx;
+      enterRoom(game.pendingRoom, !fwd);
+      game.room.bg = null;
+      game.pendingRoom = -1;
+      game.fade = 0;
+    }
+    return;
   }
+  readInput();
+  updateRoom(dt);
+}
 
-  function showSelect() {
-    moving = false; hero = null;
-    document.getElementById('screen-game').classList.remove('on');
-    document.getElementById('screen-select').classList.add('on');
-    if (tg && tg.BackButton) { try { tg.BackButton.hide(); } catch (e) {} }
-  }
+/* ---------- старт ---------- */
+loadSave();
+resize();
+game.player = makePlayer();
+resetRooms();
+enterRoom(0, false);
+requestAnimationFrame(frame);
 
-  // карточки героев
-  var cardsEl = document.getElementById('cards');
-  HEROES.forEach(function (h) {
-    var b = document.createElement('button');
-    b.className = 'card';
-    var cv = document.createElement('canvas');
-    cv.width = TILE; cv.height = TILE;
-    var info = document.createElement('div');
-    info.innerHTML = '<b>' + h.name + '</b><i>' + h.tag + '</i>';
-    b.appendChild(cv); b.appendChild(info);
-    b.onclick = function () { startGame(h); };
-    cardsEl.appendChild(b);
-    drawPreview(cv, h);
-  });
-
-  document.getElementById('reroll').onclick = showSelect;
-  document.getElementById('back').onclick = function () { location.href = './'; };
-
-  var hashHero = (location.hash || '').replace('#', '').toLowerCase();
-  if (hashHero) {
-    HEROES.forEach(function (h) { if (h.id === hashHero) startGame(h); });
-  }
-
-  Array.prototype.forEach.call(document.querySelectorAll('.pad button'), function (btn) {
-    btn.onclick = function () {
-      var d = btn.getAttribute('data-dir');
-      if (d === 'up') tryMove(0, -1);
-      else if (d === 'down') tryMove(0, 1);
-      else if (d === 'left') tryMove(-1, 0);
-      else if (d === 'right') tryMove(1, 0);
-    };
-  });
-
-  window.addEventListener('keydown', function (e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    var k = e.key;
-    var dx = 0, dy = 0;
-    if (k === 'ArrowUp' || k === 'w' || k === 'W') dy = -1;
-    else if (k === 'ArrowDown' || k === 's' || k === 'S') dy = 1;
-    else if (k === 'ArrowLeft' || k === 'a' || k === 'A') dx = -1;
-    else if (k === 'ArrowRight' || k === 'd' || k === 'D') dx = 1;
-    else return;
-    e.preventDefault();
-    tryMove(dx, dy);
-  });
-
-  // свайп/перетаскивание по полю через pointer events (тач + мышь)
-  var p0x = 0, p0y = 0, ptracking = false;
-  canvas.addEventListener('pointerdown', function (e) {
-    p0x = e.clientX; p0y = e.clientY; ptracking = true;
-    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
-  });
-  canvas.addEventListener('pointerup', function (e) {
-    if (!ptracking) return;
-    ptracking = false;
-    var dx = e.clientX - p0x, dy = e.clientY - p0y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-    if (Math.abs(dx) > Math.abs(dy)) tryMove(dx > 0 ? 1 : -1, 0);
-    else tryMove(0, dy > 0 ? 1 : -1);
-  });
-  canvas.addEventListener('pointercancel', function () { ptracking = false; });
-  canvas.addEventListener('touchmove', function (e) { if (ptracking) e.preventDefault(); }, { passive: false });
-
-  // ── запуск ──
-  resize();
-  window.addEventListener('resize', resize);
-  window.addEventListener('orientationchange', resize);
-  requestAnimationFrame(loop);
+/* отладка для проверки в браузере */
+window.__rogue = {
+  game: game, save: save, input: input, keys: keys, stats: stats,
+  openMachine: openMachine, feedMachine: feedMachine, closeMachine: closeMachine,
+  goRoom: goRoom, doDash: doDash, startRun: startRun, enterRoom: enterRoom
+};
 })();
 </script>
 </body>
