@@ -842,7 +842,8 @@ function drawHud() {
   txt('EN', 48, 26, 8, '#8fa0b6');
   var dashReady = st.dash ? clamp(1 - p.dashCd / 2.6, 0, 1) : 0;
   bar(64, 22, 96, 6, dashReady, st.dash ? '#3aa9e8' : '#39445a', 'rgba(58,169,232,0.14)');
-  if (!st.dash) txt('—', 162, 26, 8, '#5c6a80');
+  if (!st.dash) txt('НЕТ', 162, 26, 7, '#5c6a80');
+  if (!st.dash) txt('РЫВОК ЗАКРЫТ: УЗЕЛ В МАШИНЕ', 48, 48, 7, 'rgba(143,160,182,0.55)');
 
   /* золото и токены */
   ctx.fillStyle = '#ffd24a'; ctx.fillRect(48, 36, 7, 7);
@@ -854,18 +855,18 @@ function drawHud() {
   txt(fmt(save.tokens + game.tokensRun), 113, 40, 10, '#63d8ff');
 
   /* мини-карта */
-  var mx = 298, my = 10;
+  var mx = 288, my = 9;
   for (var i = 0; i < 5; i++) {
-    var x = mx + i * 11;
-    ctx.fillStyle = i === game.roomIdx ? '#63d8ff' : (i === 0 ? '#2b3a4d' : '#1b2635');
-    ctx.fillRect(x, my, 9, 9);
-    if (i === game.roomIdx) { ctx.fillStyle = '#e6fbff'; ctx.fillRect(x + 3, my + 3, 3, 3); }
+    var x = mx + i * 14;
+    ctx.fillStyle = i === game.roomIdx ? '#63d8ff' : (i === 0 ? '#33455c' : '#1b2635');
+    ctx.fillRect(x, my, 11, 11);
+    if (i === game.roomIdx) { ctx.fillStyle = '#0a1018'; ctx.fillRect(x + 4, my + 4, 3, 3); }
     if (i === 4) {
-      ctx.fillStyle = i === game.roomIdx ? '#0a1018' : '#8fa0b6';
-      ctx.fillRect(x + 2, my + 3, 5, 1); ctx.fillRect(x + 3, my + 4, 3, 3);
+      ctx.fillStyle = i === game.roomIdx ? '#0a1018' : '#c8d4e2';
+      ctx.fillRect(x + 3, my + 3, 6, 1); ctx.fillRect(x + 4, my + 4, 4, 4); ctx.fillRect(x + 5, my + 8, 2, 2);
     }
-    if (i < 4 && game.rooms[i] && game.rooms[i].cleared) {
-      ctx.fillStyle = 'rgba(99,216,255,0.35)'; ctx.fillRect(x + 9, my + 4, 2, 1);
+    if (i < 4 && game.rooms[i] && game.rooms[i].cleared && i !== game.roomIdx) {
+      ctx.fillStyle = 'rgba(99,216,255,0.45)'; ctx.fillRect(x + 11, my + 4, 2, 3);
     }
   }
 
@@ -1233,13 +1234,13 @@ function draw() {
   /* двери */
   function door(x, y, open, forward) {
     ctx.fillStyle = open ? (forward ? 'rgba(57,231,200,0.85)' : 'rgba(99,216,255,0.7)') : 'rgba(120,140,165,0.30)';
-    ctx.fillRect(x, y, forward ? 6 : 6, 64);
+    ctx.fillRect(x, y, 8, 68);
     if (open) {
       ctx.fillStyle = 'rgba(57,231,200,0.16)';
       ctx.fillRect(x - (forward ? 22 : 0), y - 6, 28, 76);
     }
   }
-  door(PX - 6, 160, r.cleared, true);
+  door(PX - 10, 158, r.cleared, true);
   if (game.roomIdx > 0) door(0, 160, true, false);
 
   /* машина, сундук */
