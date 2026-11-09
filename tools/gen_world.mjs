@@ -6,7 +6,7 @@ const OUT = '#0a0710';
 /* ---------- ТАЙЛЫ 32x32 ---------- */
 export function floorTile(v) {
   const img = new Img(32, 32);
-  const bases = ['#151326', '#171529', '#12111f', '#191630'];
+  const bases = ['#1b1832', '#1e1b37', '#18162a', '#211e3c'];
   img.rect(0, 0, 32, 32, bases[v % 4]);
   // швы плит
   img.hline(0, 31, 0, '#241f3d');

@@ -3,10 +3,10 @@ import { Img } from './lib/img.mjs';
 
 const PAL = {
   out: '#120d1c',
-  armorDark: '#221436',
-  armorBase: '#38235a',
-  armorMid: '#4e3175',
-  armorLite: '#6d47a2',
+  armorDark: '#1b1d33',
+  armorBase: '#2e3159',
+  armorMid: '#3f4472',
+  armorLite: '#5c6499',
   metal: '#8b8fa8',
   metalLite: '#c2c7dd',
   visorDark: '#08141c',
