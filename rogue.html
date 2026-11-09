@@ -843,7 +843,6 @@ function drawHud() {
   var dashReady = st.dash ? clamp(1 - p.dashCd / 2.6, 0, 1) : 0;
   bar(64, 22, 96, 6, dashReady, st.dash ? '#3aa9e8' : '#39445a', 'rgba(58,169,232,0.14)');
   if (!st.dash) txt('НЕТ', 162, 26, 7, '#5c6a80');
-  if (!st.dash) txt('РЫВОК ЗАКРЫТ: УЗЕЛ В МАШИНЕ', 48, 48, 7, 'rgba(143,160,182,0.55)');
 
   /* золото и токены */
   ctx.fillStyle = '#ffd24a'; ctx.fillRect(48, 36, 7, 7);
