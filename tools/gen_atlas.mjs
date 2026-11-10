@@ -1,7 +1,8 @@
 // Сборка атласа mvp_atlas: раскладка «полками», экспорт PNG + JSON.
 import fs from 'node:fs';
 import { Img, writePNG } from './lib/img.mjs';
-import { heroSet, sectorSet, botSet, kamSet, bossSet } from './gen_chars.mjs';
+import { heroSet, botSet, kamSet } from './gen_chars.mjs';
+import { sectorSet, bossSet } from './gen_foes.mjs';
 import * as W from './gen_world.mjs';
 
 const AW = 512, PAD = 1;
