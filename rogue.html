@@ -271,11 +271,15 @@ function enterRoom(idx, fromRight) {
 }
 
 function startRun() {
-  game.player = makePlayer();
-  resetRooms();
   game.state = 'run';
   game.modal = null;
+  game.sel = -1;
   game.tokensRun = 0; game.goldRun = 0;
+  game.deadT = 0; game.shake = 0; game.hurtFlash = 0;
+  game.fade = 0; game.pendingRoom = -1;
+  game.msg = ''; game.msgT = 0;
+  game.player = makePlayer();
+  resetRooms();
   enterRoom(0, false);
   game.rooms[0].bg = null;
 }
@@ -310,7 +314,7 @@ function hurtPlayer(dmg) {
 function damageEnemy(e, dmg, kx, ky) {
   e.hp -= dmg; e.flash = 0.16;
   text(e.x, e.y - e.r - 6, '-' + Math.round(dmg), '#ffe36b');
-  if (kx || ky) { e.x += kx; e.y += ky; }
+  if (kx || ky) { moveCircle(e, kx, ky, e.r, true); }
   if (e.hp <= 0) killEnemy(e);
 }
 
@@ -431,6 +435,10 @@ function updateRoom(dt) {
           spark(e.x, e.y, '#c86bff', 16);
           fx({ type: 'ring', x: e.x, y: e.y, life: 0.35, col: '#c86bff' });
           r.enemies.splice(i, 1);
+          if (r.enemies.length === 0) {
+            r.cleared = true;
+            game.msg = 'КОМНАТА ЗАЧИЩЕНА'; game.msgT = 1.6;
+          }
           continue;
         }
       } else {
@@ -498,7 +506,7 @@ function updateRoom(dt) {
   }
 
   /* переходы */
-  if (p.alive && game.fade <= 0) {
+  if (game.state === 'run' && p.alive && game.fade <= 0) {
     if (p.x > PX - 52 && p.y > 150 && p.y < 236 && r.cleared && game.roomIdx < 4) {
       if (game.roomIdx === 3 && !stats().gate) {
         if (game.msgT <= 0) { game.msg = 'НУЖЕН «СДВИГ РЕАЛЬНОСТИ»'; game.msgT = 2; }
@@ -759,7 +767,7 @@ function drawHud() {
   txt(fmt(game.goldRun), 60, 40, 10, '#ffd24a');
 
   spr('token', 0, 105, 40, 14, 14);
-  txt(fmt(save.tokens + game.tokensRun), 115, 40, 10, '#63d8ff');
+  txt(fmt(save.tokens), 115, 40, 10, '#63d8ff');
 
   /* мини-карта */
   var mx = 288, my = 9;
@@ -962,12 +970,7 @@ function onDown(ev) {
 
   if (game.state === 'dead' || game.state === 'win') {
     if (game.deadT <= 0) {
-      game.tokensRun = 0; game.goldRun = 0;
-      game.state = 'run';
-      resetRooms();
-      game.player = makePlayer();
-      enterRoom(0, false);
-      game.rooms[0].bg = null;
+      startRun();
     }
     return;
   }
