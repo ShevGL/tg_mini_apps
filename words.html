@@ -200,8 +200,9 @@
 
   <section id="vStats" hidden>
     <div class="statgrid">
-      <div class="stat"><b id="stKnown">0</b><span>знаю</span></div>
-      <div class="stat"><b id="stLearn">0</b><span>учу / повтор</span></div>
+      <div class="stat"><b id="stKnown">0</b><span>знал раньше</span></div>
+      <div class="stat"><b id="stLearn">0</b><span>учу</span></div>
+      <div class="stat"><b id="stRev">0</b><span>выучено</span></div>
       <div class="stat"><b id="stNew">0</b><span>новых</span></div>
       <div class="stat"><b id="stToday">0</b><span>сегодня</span></div>
       <div class="stat"><b id="stStreak">0</b><span>дней подряд</span></div>
@@ -215,6 +216,12 @@
     <div class="row2" style="margin-top:0">
       <button id="limMinus" type="button">− 1</button>
       <button id="limPlus" type="button">+ 1</button>
+    </div>
+
+    <p class="muted" style="margin:14px 0 8px">Слова начинать с № — всё, что ниже, считается уже знакомым (сейчас <b id="startVal">2500</b>)</p>
+    <div class="row2" style="margin-top:0">
+      <input id="startIn" type="number" inputmode="numeric" min="0" max="4900" step="100" value="2500" style="width:100%;font:inherit;padding:10px;background:transparent;color:inherit;border:2px solid var(--tg-hint)" />
+      <button id="startApply" type="button">Применить</button>
     </div>
 
     <p class="muted" id="whoami" style="margin:14px 0 0">—</p>
@@ -239,7 +246,8 @@
   "use strict";
 
   var SRS = window.SRS, DAY = SRS.K.DAY, $ = function (id) { return document.getElementById(id); };
-  var BUILD = "v1.0";
+  var START_DEF = 2500; // A2, ~2.6к слов: всё, что чаще — считаем уже знакомым
+  var BUILD = "v1.1";
   var WEEK = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
   // ---- Telegram WebApp ----
@@ -279,7 +287,7 @@
 
   // ---- Хранилище ----
   function blank() {
-    return { v: 1, cards: {}, day: "", today: { n: 0, r: 0 }, hist: {}, streak: { last: "", n: 0 }, limit: 12 };
+    return { v: 1, cards: {}, day: "", today: { n: 0, r: 0 }, hist: {}, streak: { last: "", n: 0 }, limit: 12, start: START_DEF };
   }
   function loadDb() {
     var d = blank();
@@ -291,6 +299,7 @@
           d.cards = p.cards || {}; d.day = p.day || ""; d.today = p.today || { n: 0, r: 0 };
           d.hist = p.hist || {}; d.streak = p.streak || { last: "", n: 0 };
           d.limit = +p.limit || 12;
+          d.start = (p.start == null ? START_DEF : Math.max(0, Math.min(4900, +p.start || 0)));
         }
       }
     } catch (e) {}
@@ -307,12 +316,15 @@
     if (db.day !== k) { db.day = k; db.today = { n: 0, r: 0 }; }
   }
   function cardOf(i) { return db.cards[i] || SRS.newCard(); }
-  function stateOf(i) { var c = db.cards[i]; return c ? c.s : "new"; }
+  function startIdx() { return db && db.start != null ? db.start : START_DEF; }
+  function isBase(i) { return !db.cards[i] && i < startIdx(); }
+  function stateOf(i) { var c = db.cards[i]; if (c) return c.s; return i < startIdx() ? "base" : "new"; }
 
   // ---- Очередь на сегодня ----
   function scan(now) {
     var due = 0, soon = 0, minDueIdx = -1, minDue = Infinity, minSoonIdx = -1, minSoon = Infinity, touched = 0, k, c;
     for (k in db.cards) {
+      if (+k < startIdx()) continue;
       touched++;
       c = db.cards[k];
       if (c.s === "review" || c.s === "learning") {
@@ -325,7 +337,7 @@
         }
       }
     }
-    var untouched = WORDS.length ? Math.max(0, WORDS.length - touched) : 0;
+    var untouched = WORDS.length ? Math.max(0, WORDS.length - startIdx() - touched) : 0;
     var leftToday = Math.max(0, (db.limit || 12) - db.today.n);
     return {
       due: due, soon: soon, minDueIdx: minDueIdx, minSoonIdx: minSoonIdx,
@@ -337,7 +349,9 @@
     var now = Date.now(), s = scan(now), i;
     if (s.minDueIdx >= 0) return s.minDueIdx;
     if (s.newAvail > 0) {
-      for (i = 0; i < WORDS.length; i++) if (!db.cards[i]) return i;
+      var cand = [], st0 = startIdx();
+      for (i = st0; i < WORDS.length && cand.length < 200; i++) if (!db.cards[i]) cand.push(i);
+      if (cand.length) return cand[Math.floor(Math.random() * cand.length)];
     }
     // обучаемые карточки с ещё не наступившим сроком берём только по кнопке «Повторить сейчас»
     if (force && s.minSoonIdx >= 0) return s.minSoonIdx;
@@ -423,11 +437,11 @@
   function matchFilter(st, f) {
     if (f === "all") return true;
     if (f === "new") return st === "new";
-    if (f === "known") return st === "known";
+    if (f === "known") return st === "known" || st === "base";
     return st === "learning" || st === "review";
   }
   function statusLabel(st) {
-    return st === "new" ? "новое" : st === "learning" ? "учу" : st === "review" ? "повтор" : "знаю";
+    return st === "new" ? "новое" : st === "learning" ? "учу" : st === "review" ? "повтор" : st === "base" ? "база" : "знал";
   }
   function renderList(reset) {
     if (reset) { listLimit = 80; $("list").innerHTML = ""; }
@@ -444,7 +458,7 @@
       html += '<li><span class="r">' + (items[i] + 1) + '</span>' +
         '<span class="w">' + esc(row[0]) + (p ? ' <em>' + esc(p) + '</em>' : '') + '</span>' +
         '<span class="t">' + esc(row[1]) + '</span>' +
-        '<span class="s s-' + st + '">' + statusLabel(st) + '</span></li>';
+        '<span class="s s-' + (st === "base" ? "known" : st) + '">' + statusLabel(st) + '</span></li>';
     }
     $("list").innerHTML = html;
     $("listCount").textContent = "Найдено: " + items.length;
@@ -454,7 +468,7 @@
   // ---- Экран «Статистика» ----
   function renderStats() {
     rollDay();
-    var known = 0, learn = 0, rev = 0, lapses = 0, k, c, i;
+    var known = 0, learn = 0, rev = 0, lapses = 0, base = 0, k, c, i;
     for (k in db.cards) {
       c = db.cards[k];
       if (c.s === "known") known++;
@@ -462,9 +476,13 @@
       else if (c.s === "review") rev++;
       lapses += c.lapses || 0;
     }
-    $("stKnown").textContent = known;
-    $("stLearn").textContent = learn + rev;
-    $("stNew").textContent = Math.max(0, WORDS.length - known - learn - rev);
+    for (i = 0; i < startIdx() && i < WORDS.length; i++) if (!db.cards[i]) base++;
+    $("stKnown").textContent = known + base;
+    $("stLearn").textContent = learn;
+    $("stRev").textContent = rev;
+    $("stNew").textContent = Math.max(0, WORDS.length - startIdx() - known - learn - rev);
+    $("startVal").textContent = startIdx();
+    $("startIn").value = startIdx();
     $("stToday").textContent = db.today.n + db.today.r;
     $("stStreak").textContent = db.streak.n || 0;
     $("stLapses").textContent = lapses;
@@ -530,11 +548,16 @@
 
   $("limMinus").addEventListener("click", function () { db.limit = Math.max(5, (db.limit || 12) - 1); save(); renderStats(); });
   $("limPlus").addEventListener("click", function () { db.limit = Math.min(50, (db.limit || 12) + 1); save(); renderStats(); });
+  function setStart(v) {
+    db.start = Math.max(0, Math.min(4900, Math.round((+v || 0) / 100) * 100));
+    saveNow(); renderStats(); drawStudy();
+  }
+  $("startApply").addEventListener("click", function () { setStart($("startIn").value); });
   $("reset").addEventListener("click", function () { $("confirm").hidden = false; });
   $("no").addEventListener("click", function () { $("confirm").hidden = true; });
   $("yes").addEventListener("click", function () {
-    var lim = db.limit || 12;
-    db = blank(); db.limit = lim; rollDay();
+    var lim = db.limit || 12, st = startIdx();
+    db = blank(); db.limit = lim; db.start = st; rollDay();
     saveNow();
     $("confirm").hidden = true;
     renderStats();
