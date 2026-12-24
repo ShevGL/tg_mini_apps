@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="ru" data-theme="day">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#111f33" />
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>Слова · тренажёр</title>
+<style>
+  :root {
+    --bg: #f4f0e4; --fg: #1c1b18; --hint: #6f6a5c; --line: #1c1b18;
+    --card: #fbf8ee; --accent: #f2b93b; --btn: #2f6fb0; --btn-fg: #ffffff;
+    --ok: #2e7d32; --warn: #a85c00; --bad: #b3261e;
+  }
+  html[data-theme="night"] {
+    --bg: #111f33; --fg: #e7edf7; --hint: #98a9c0; --line: #e7edf7;
+    --card: #16283f; --accent: #c7d6ec; --btn: #3b7dd8; --btn-fg: #ffffff;
+    --ok: #7bd88f; --warn: #f0b24a; --bad: #ff8a80;
+  }
+  * { box-sizing: border-box; image-rendering: pixelated; }
+  html, body { min-height: 100dvh; }
+  body {
+    margin: 0;
+    padding: calc(12px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+    background: var(--bg); color: var(--fg);
+    font: 15px/1.45 "Courier New", ui-monospace, monospace;
+    -webkit-text-size-adjust: 100%;
+    transition: background-color .4s ease, color .4s ease;
+  }
+  main { max-width: 420px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .back { color: var(--hint); text-decoration: none; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+  .back:active { opacity: .6; }
+  #theme { padding: 4px 9px; font-size: 14px; box-shadow: 3px 3px 0 var(--line); }
+  h3 {
+    font-size: 18px; margin: 12px 0 10px; text-transform: uppercase; letter-spacing: 1px;
+    border-bottom: 2px solid var(--fg); padding-bottom: 6px;
+  }
+  main::before {
+    content: ""; display: block; width: 64px; height: 6px; margin: 12px 0 8px;
+    background: var(--accent); box-shadow: 4px 4px 0 var(--fg);
+  }
+  button {
+    font-family: inherit; font-size: 13px; line-height: 1.2; text-transform: uppercase; letter-spacing: 1px;
+    background: transparent; color: var(--fg); border: 2px solid var(--line); border-radius: 0;
+    padding: 11px 12px; cursor: pointer; box-shadow: 4px 4px 0 var(--line);
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--line); }
+  button[disabled] { opacity: .45; box-shadow: none; transform: none; }
+  button.solid { background: var(--btn); color: var(--btn-fg); }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 12px; }
+  .tab { padding: 9px 4px; font-size: 12px; letter-spacing: 1px; box-shadow: 3px 3px 0 var(--line); }
+  .tab.on { background: var(--fg); color: var(--bg); }
+
+  .counters { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 13px; }
+  .counters b { font-size: 15px; }
+  .bar { height: 10px; border: 2px solid var(--line); }
+  .bar i { display: block; height: 100%; width: 0%; background: var(--accent); transition: width .25s ease; }
+  .dayline { margin: 6px 0 12px; font-size: 12px; color: var(--hint); }
+
+  .card {
+    border: 2px solid var(--line); background: var(--card); box-shadow: 4px 4px 0 var(--accent);
+    padding: 14px 14px 16px; min-height: 168px;
+  }
+  .cardtop { display: flex; justify-content: space-between; font-size: 11px; color: var(--hint); text-transform: uppercase; letter-spacing: 1px; }
+  .word { font-size: 34px; font-weight: bold; letter-spacing: 1px; text-align: center; margin: 18px 0 6px; word-break: break-word; }
+  .pos { text-align: center; font-size: 12px; color: var(--hint); letter-spacing: 1px; }
+  .trans {
+    margin: 14px 0 0; padding-top: 10px; border-top: 2px dashed var(--line);
+    text-align: center; font-size: 21px; font-weight: bold; word-break: break-word;
+  }
+  .hint { font-size: 12px; color: var(--hint); margin: 10px 0 0; text-align: center; }
+  #show { width: 100%; margin-top: 16px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .g { padding: 12px 4px; font-size: 12px; letter-spacing: .5px; box-shadow: 3px 3px 0 currentColor; background: var(--card); }
+  .g-known { color: var(--ok); }
+  .g-again { color: var(--bad); }
+  .g-hard { color: var(--warn); }
+  .g-good { color: var(--btn); }
+  .g-easy { color: var(--btn); border-style: double; }
+  .g:active { box-shadow: 1px 1px 0 currentColor; }
+  #card .row2, #card .row3 { color: var(--fg); }
+
+  #done { border: 2px solid var(--line); border-style: dashed; padding: 16px 14px; text-align: center; }
+  #done p { margin: 0 0 10px; }
+
+  section[hidden] { display: none; }
+  input[type="search"] {
+    width: 100%; font: inherit; color: var(--fg); background: var(--card);
+    border: 2px solid var(--line); border-radius: 0; padding: 10px;
+    -webkit-appearance: none;
+  }
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0; }
+  .chip { padding: 8px 2px; font-size: 11px; letter-spacing: .5px; box-shadow: 3px 3px 0 var(--line); }
+  .chip.on { background: var(--fg); color: var(--bg); }
+  .listmeta { font-size: 12px; color: var(--hint); margin: 0 0 6px; display: flex; justify-content: space-between; }
+  .wordlist { list-style: none; margin: 0; padding: 0; }
+  .wordlist li {
+    display: grid; grid-template-columns: 2.6em minmax(0, 1.05fr) minmax(0, 1.35fr) auto;
+    gap: 6px; align-items: baseline; padding: 7px 0; border-bottom: 1px dashed var(--hint);
+    font-size: 13px;
+  }
+  .wordlist .r { color: var(--hint); font-size: 11px; text-align: right; }
+  .wordlist .w { font-weight: bold; word-break: break-word; }
+  .wordlist .w em { font-style: normal; font-weight: normal; color: var(--hint); font-size: 11px; }
+  .wordlist .t { color: var(--fg); word-break: break-word; }
+  .wordlist .s { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
+  .s-new { color: var(--hint); }
+  .s-learning { color: var(--warn); }
+  .s-review { color: var(--btn); }
+  .s-known { color: var(--ok); }
+  #more { width: 100%; margin-top: 12px; }
+
+  .statgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { border: 2px solid var(--line); padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; line-height: 1.1; }
+  .stat span { font-size: 11px; color: var(--hint); text-transform: uppercase; letter-spacing: 1px; }
+  .chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 120px; margin: 10px 0 4px; }
+  .chart .col { display: grid; grid-template-rows: 1fr auto; gap: 4px; min-width: 0; }
+  .chart .bwrap { display: flex; align-items: flex-end; }
+  .chart .bwrap i { display: block; width: 100%; background: var(--accent); border: 2px solid var(--line); border-bottom: none; }
+  .chart u { text-decoration: none; font-size: 10px; color: var(--hint); text-align: center; white-space: nowrap; }
+  .row2.wide { margin-top: 14px; }
+  .muted { font-size: 12px; color: var(--hint); }
+  .confirm { border: 2px solid var(--bad); padding: 12px; margin-top: 12px; }
+  .confirm p { margin: 0 0 10px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (prefers-contrast: more) { main::before { box-shadow: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <a class="back" id="back" href="index.html">← Погода</a>
+    <button id="theme" type="button" aria-label="Тема">☾</button>
+  </div>
+  <h3>Слова</h3>
+
+  <nav class="tabs">
+    <button class="tab on" id="tabStudy" type="button">Учить</button>
+    <button class="tab" id="tabList" type="button">Словарь</button>
+    <button class="tab" id="tabStats" type="button">Статистика</button>
+  </nav>
+
+  <section id="vStudy">
+    <div class="counters">
+      <span>Повторить: <b id="cDue">–</b></span>
+      <span>Новых: <b id="cNew">–</b></span>
+    </div>
+    <div class="bar"><i id="dayBar"></i></div>
+    <div class="dayline" id="dayLine">Загрузка…</div>
+
+    <div id="card">
+      <div class="cardtop">
+        <span id="cardState">—</span>
+        <span id="cardRank"></span>
+      </div>
+      <div class="word" id="word">…</div>
+      <div class="pos" id="pos"></div>
+      <p class="trans" id="trans" hidden></p>
+      <button id="show" class="solid" type="button">Показать перевод</button>
+      <div id="grades" hidden>
+        <div class="row2">
+          <button class="g g-known" data-g="known" type="button">Уже знаю</button>
+          <button class="g g-again" data-g="again" type="button">Не знаю</button>
+        </div>
+        <div class="row3">
+          <button class="g g-hard" data-g="hard" type="button">Трудно</button>
+          <button class="g g-good" data-g="good" type="button">Хорошо</button>
+          <button class="g g-easy" data-g="easy" type="button">Легко</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="done" hidden>
+      <p id="doneText">На сегодня всё.</p>
+      <button id="repeatNow" class="solid" type="button" style="width:100%" hidden>Повторить сейчас</button>
+      <div class="row2">
+        <button id="more5" type="button">Ещё 5 новых</button>
+        <button id="toList" type="button">Словарь</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="vList" hidden>
+    <input id="q" type="search" placeholder="Поиск: слово или перевод" autocomplete="off" />
+    <div class="chips" id="chips">
+      <button class="chip on" data-f="all" type="button">Все</button>
+      <button class="chip" data-f="new" type="button">Новые</button>
+      <button class="chip" data-f="learn" type="button">Изучаю</button>
+      <button class="chip" data-f="known" type="button">Знаю</button>
+    </div>
+    <div class="listmeta"><span id="listCount">—</span><span>по частоте</span></div>
+    <ol class="wordlist" id="list"></ol>
+    <button id="more" type="button" hidden>Показать ещё</button>
+  </section>
+
+  <section id="vStats" hidden>
+    <div class="statgrid">
+      <div class="stat"><b id="stKnown">0</b><span>знаю</span></div>
+      <div class="stat"><b id="stLearn">0</b><span>учу / повтор</span></div>
+      <div class="stat"><b id="stNew">0</b><span>новых</span></div>
+      <div class="stat"><b id="stToday">0</b><span>сегодня</span></div>
+      <div class="stat"><b id="stStreak">0</b><span>дней подряд</span></div>
+      <div class="stat"><b id="stLapses">0</b><span>возвратов</span></div>
+    </div>
+
+    <p class="muted" style="margin:14px 0 0">Ответов за 7 дней:</p>
+    <div class="chart" id="chart"></div>
+
+    <p class="muted" style="margin:14px 0 8px">Новых в день: <b id="limVal">12</b></p>
+    <div class="row2" style="margin-top:0">
+      <button id="limMinus" type="button">− 1</button>
+      <button id="limPlus" type="button">+ 1</button>
+    </div>
+
+    <p class="muted" id="whoami" style="margin:14px 0 0">—</p>
+    <p class="muted" style="margin:6px 0 10px">Словарь: 5000 частотных слов · сборка <span id="build">—</span></p>
+
+    <button id="reset" type="button" style="width:100%;color:var(--bad);border-color:var(--bad)">Сбросить прогресс</button>
+    <div class="confirm" id="confirm" hidden>
+      <p>Сбросить весь прогресс? Все оценки и интервалы удалятся.</p>
+      <div class="row2" style="margin-top:0">
+        <button id="yes" type="button" style="color:var(--bad);border-color:var(--bad)">Да, сбросить</button>
+        <button id="no" type="button">Отмена</button>
+      </div>
+    </div>
+
+    <p class="hint" style="text-align:left">Клавиши: Space — показать / Хорошо, 1 — Не знаю, 2 — Трудно, 3 — Хорошо, 4 — Легко, K — Уже знаю.</p>
+  </section>
+</main>
+
+<script src="assets/srs.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var SRS = window.SRS, DAY = SRS.K.DAY, $ = function (id) { return document.getElementById(id); };
+  var BUILD = "v1.0";
+  var WEEK = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+
+  // ---- Telegram WebApp ----
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var qs = new URLSearchParams(location.search);
+  var uid = "local";
+  if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) uid = "u" + tg.initDataUnsafe.user.id;
+  if (qs.get("uid")) uid = "q" + String(qs.get("uid")).replace(/[^\w-]/g, "").slice(0, 24);
+  var KEY = "words5k:v1:" + uid;
+  var THEME_KEY = "words5k:theme";
+
+  var WORDS = [], POS = {}, db = null, cur = -1, revealed = false, saveTimer = 0, tab = "study";
+  var listFilter = "all", listQuery = "", listLimit = 80;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; });
+  }
+
+  // ---- Тема: день / ночь ----
+  function sysTheme() {
+    if (tg && tg.colorScheme) return tg.colorScheme === "dark" ? "night" : "day";
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day";
+  }
+  function applyTheme(t, persist) {
+    document.documentElement.setAttribute("data-theme", t);
+    $("theme").textContent = t === "night" ? "☀" : "☾";
+    if (persist) { try { localStorage.setItem(THEME_KEY, t); } catch (e) {} }
+  }
+  function initTheme() {
+    var saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) {}
+    applyTheme(saved || sysTheme(), false);
+    $("theme").addEventListener("click", function () {
+      applyTheme(document.documentElement.getAttribute("data-theme") === "night" ? "day" : "night", true);
+    });
+  }
+
+  // ---- Хранилище ----
+  function blank() {
+    return { v: 1, cards: {}, day: "", today: { n: 0, r: 0 }, hist: {}, streak: { last: "", n: 0 }, limit: 12 };
+  }
+  function loadDb() {
+    var d = blank();
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          d.cards = p.cards || {}; d.day = p.day || ""; d.today = p.today || { n: 0, r: 0 };
+          d.hist = p.hist || {}; d.streak = p.streak || { last: "", n: 0 };
+          d.limit = +p.limit || 12;
+        }
+      }
+    } catch (e) {}
+    return d;
+  }
+  function saveNow() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
+  function save() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(function () { saveTimer = 0; saveNow(); }, 120);
+  }
+  function todayKey() { return SRS.dayKey(Date.now()); }
+  function rollDay() {
+    var k = todayKey();
+    if (db.day !== k) { db.day = k; db.today = { n: 0, r: 0 }; }
+  }
+  function cardOf(i) { return db.cards[i] || SRS.newCard(); }
+  function stateOf(i) { var c = db.cards[i]; return c ? c.s : "new"; }
+
+  // ---- Очередь на сегодня ----
+  function scan(now) {
+    var due = 0, soon = 0, minDueIdx = -1, minDue = Infinity, minSoonIdx = -1, minSoon = Infinity, touched = 0, k, c;
+    for (k in db.cards) {
+      touched++;
+      c = db.cards[k];
+      if (c.s === "review" || c.s === "learning") {
+        if (c.due <= now) {
+          due++;
+          if (c.due < minDue) { minDue = c.due; minDueIdx = +k; }
+        } else if (c.s === "learning") {
+          soon++;
+          if (c.due < minSoon) { minSoon = c.due; minSoonIdx = +k; }
+        }
+      }
+    }
+    var untouched = WORDS.length ? Math.max(0, WORDS.length - touched) : 0;
+    var leftToday = Math.max(0, (db.limit || 12) - db.today.n);
+    return {
+      due: due, soon: soon, minDueIdx: minDueIdx, minSoonIdx: minSoonIdx,
+      untouched: untouched, newAvail: Math.min(leftToday, untouched), leftToday: leftToday, touched: touched
+    };
+  }
+  function nextCard(force) {
+    rollDay();
+    var now = Date.now(), s = scan(now), i;
+    if (s.minDueIdx >= 0) return s.minDueIdx;
+    if (s.newAvail > 0) {
+      for (i = 0; i < WORDS.length; i++) if (!db.cards[i]) return i;
+    }
+    // обучаемые карточки с ещё не наступившим сроком берём только по кнопке «Повторить сейчас»
+    if (force && s.minSoonIdx >= 0) return s.minSoonIdx;
+    return -1;
+  }
+
+  // ---- Экран «Учить» ----
+  function renderStudy() {
+    rollDay();
+    var now = Date.now(), s = scan(now);
+    var doneToday = db.today.n + db.today.r;
+    var pending = s.due + s.newAvail;
+    var total = doneToday + pending;
+    $("cDue").textContent = String(s.due + (s.soon ? 0 : 0));
+    $("cNew").textContent = String(s.newAvail);
+    $("dayBar").style.width = (total ? Math.round(doneToday / total * 100) : 100) + "%";
+    $("dayLine").textContent = "Сегодня: " + doneToday + " · осталось: " + pending +
+      (s.soon ? " · в обучении ждут: " + s.soon : "");
+  }
+  function drawStudy(force) {
+    rollDay();
+    renderStudy();
+    var idx = nextCard(force);
+    if (idx < 0) {
+      cur = -1; revealed = false;
+      $("card").hidden = true; $("done").hidden = false;
+      var now = Date.now(), s = scan(now), txt;
+      if (!WORDS.length) txt = "Словарь не загружен.";
+      else if (s.untouched === 0 && !s.soon) txt = "Все 5000 слов пройдены. Повторений на сегодня нет.";
+      else if (s.soon > 0) {
+        var soonMs = 0, k, c;
+        for (k in db.cards) { c = db.cards[k]; if (c.s === "learning" && c.due > now) soonMs = Math.min(soonMs || c.due, c.due); }
+        var mins = Math.max(1, Math.ceil((soonMs - now) / 60000));
+        if (s.untouched === 0) txt = "Все 5000 слов пройдены. Осталось повторить: " + s.soon + " через ~" + mins + " мин.";
+        else if (s.leftToday === 0) txt = "Новые на сегодня закончились. Осталось повторить: " + s.soon + " через ~" + mins + " мин.";
+        else txt = "Осталось повторить: " + s.soon + " через ~" + mins + " мин.";
+      }
+      else if (s.leftToday === 0) txt = "Новые на сегодня закончились. Повторений больше нет.";
+      else txt = "На сегодня всё.";
+      $("doneText").textContent = txt;
+      $("repeatNow").hidden = !(s.soon > 0);
+      $("more5").hidden = !(s.untouched > 0 && s.leftToday === 0);
+      return;
+    }
+    cur = idx; revealed = false;
+    $("done").hidden = true; $("card").hidden = false;
+    var row = WORDS[idx];
+    var st = stateOf(idx);
+    $("cardState").textContent = st === "new" ? "новое" : st === "learning" ? "учу" : "повтор";
+    $("cardRank").textContent = "#" + (idx + 1);
+    $("word").textContent = row[0];
+    $("pos").textContent = (POS[row[2]] || "") ? (POS[row[2]] || "") + " · " + row[0].length + " букв" : "";
+    $("trans").textContent = row[1];
+    $("trans").hidden = true; $("show").hidden = false; $("grades").hidden = true;
+  }
+  function reveal() {
+    if (cur < 0 || revealed) return;
+    revealed = true;
+    $("trans").hidden = false; $("show").hidden = true; $("grades").hidden = false;
+  }
+  function touchStreak(day, now) {
+    if (db.streak.last === day) return;
+    var d = new Date(now); d.setDate(d.getDate() - 1);
+    db.streak.n = db.streak.last === SRS.dayKey(d.getTime()) ? (db.streak.n || 0) + 1 : 1;
+    db.streak.last = day;
+  }
+  function answer(g) {
+    if (cur < 0 || !revealed) return;
+    rollDay();
+    var now = Date.now(), prev = cardOf(cur), wasNew = (prev.s || "new") === "new";
+    db.cards[cur] = SRS.grade(prev, g, now);
+    if (wasNew) db.today.n++; else db.today.r++;
+    var day = db.day;
+    db.hist[day] = (db.hist[day] || 0) + 1;
+    var keys = Object.keys(db.hist).sort();
+    while (keys.length > 60) delete db.hist[keys.shift()];
+    touchStreak(day, now);
+    save();
+    drawStudy();
+  }
+
+  // ---- Экран «Словарь» ----
+  function matchFilter(st, f) {
+    if (f === "all") return true;
+    if (f === "new") return st === "new";
+    if (f === "known") return st === "known";
+    return st === "learning" || st === "review";
+  }
+  function statusLabel(st) {
+    return st === "new" ? "новое" : st === "learning" ? "учу" : st === "review" ? "повтор" : "знаю";
+  }
+  function renderList(reset) {
+    if (reset) { listLimit = 80; $("list").innerHTML = ""; }
+    var q = listQuery.trim().toLowerCase(), items = [], i, st, row, p;
+    for (i = 0; i < WORDS.length; i++) {
+      st = stateOf(i);
+      if (!matchFilter(st, listFilter)) continue;
+      if (q && WORDS[i][0].indexOf(q) < 0 && WORDS[i][1].toLowerCase().indexOf(q) < 0) continue;
+      items.push(i);
+    }
+    var html = "", end = Math.min(items.length, listLimit);
+    for (i = 0; i < end; i++) {
+      row = WORDS[items[i]]; st = stateOf(items[i]); p = POS[row[2]] || "";
+      html += '<li><span class="r">' + (items[i] + 1) + '</span>' +
+        '<span class="w">' + esc(row[0]) + (p ? ' <em>' + esc(p) + '</em>' : '') + '</span>' +
+        '<span class="t">' + esc(row[1]) + '</span>' +
+        '<span class="s s-' + st + '">' + statusLabel(st) + '</span></li>';
+    }
+    $("list").innerHTML = html;
+    $("listCount").textContent = "Найдено: " + items.length;
+    $("more").hidden = items.length <= listLimit;
+  }
+
+  // ---- Экран «Статистика» ----
+  function renderStats() {
+    rollDay();
+    var known = 0, learn = 0, rev = 0, lapses = 0, k, c, i;
+    for (k in db.cards) {
+      c = db.cards[k];
+      if (c.s === "known") known++;
+      else if (c.s === "learning") learn++;
+      else if (c.s === "review") rev++;
+      lapses += c.lapses || 0;
+    }
+    $("stKnown").textContent = known;
+    $("stLearn").textContent = learn + rev;
+    $("stNew").textContent = Math.max(0, WORDS.length - known - learn - rev);
+    $("stToday").textContent = db.today.n + db.today.r;
+    $("stStreak").textContent = db.streak.n || 0;
+    $("stLapses").textContent = lapses;
+    $("limVal").textContent = db.limit || 12;
+    $("build").textContent = BUILD;
+
+    var days = [], max = 1, x, v, d;
+    for (i = 6; i >= 0; i--) {
+      x = new Date(); x.setDate(x.getDate() - i);
+      v = db.hist[SRS.dayKey(x.getTime())] || 0;
+      if (v > max) max = v;
+      days.push({ v: v, lab: WEEK[x.getDay()] });
+    }
+    var html = "";
+    for (i = 0; i < days.length; i++) {
+      d = days[i];
+      html += '<span class="col"><span class="bwrap"><i style="height:' +
+        (d.v ? Math.max(8, Math.round(d.v / max * 100)) : 0) + '%"></i></span>' +
+        '<u>' + d.lab + '·' + d.v + '</u></span>';
+    }
+    $("chart").innerHTML = html;
+
+    $("whoami").textContent = uid.charAt(0) === "u"
+      ? "Прогресс: Telegram id " + uid.slice(1)
+      : (uid === "local" ? "Прогресс: локальный ключ (вне Telegram)" : "Прогресс: тестовый ключ " + uid);
+  }
+
+  // ---- Вкладки ----
+  function showTab(name) {
+    tab = name;
+    $("vStudy").hidden = name !== "study";
+    $("vList").hidden = name !== "list";
+    $("vStats").hidden = name !== "stats";
+    $("tabStudy").classList.toggle("on", name === "study");
+    $("tabList").classList.toggle("on", name === "list");
+    $("tabStats").classList.toggle("on", name === "stats");
+    if (name === "study") drawStudy();
+    if (name === "list") renderList(true);
+    if (name === "stats") renderStats();
+  }
+
+  // ---- События ----
+  $("tabStudy").addEventListener("click", function () { showTab("study"); });
+  $("tabList").addEventListener("click", function () { showTab("list"); });
+  $("tabStats").addEventListener("click", function () { showTab("stats"); });
+  $("show").addEventListener("click", reveal);
+  Array.prototype.forEach.call(document.querySelectorAll("#grades .g"), function (b) {
+    b.addEventListener("click", function () { answer(b.getAttribute("data-g")); });
+  });
+  $("more5").addEventListener("click", function () { db.limit = (db.limit || 12) + 5; save(); drawStudy(); });
+  $("repeatNow").addEventListener("click", function () { drawStudy(true); });
+  $("toList").addEventListener("click", function () { showTab("list"); });
+
+  $("q").addEventListener("input", function () { listQuery = this.value; renderList(true); });
+  Array.prototype.forEach.call(document.querySelectorAll("#chips .chip"), function (b) {
+    b.addEventListener("click", function () {
+      listFilter = b.getAttribute("data-f");
+      Array.prototype.forEach.call(document.querySelectorAll("#chips .chip"), function (x) { x.classList.toggle("on", x === b); });
+      renderList(true);
+    });
+  });
+  $("more").addEventListener("click", function () { listLimit += 80; renderList(false); });
+
+  $("limMinus").addEventListener("click", function () { db.limit = Math.max(5, (db.limit || 12) - 1); save(); renderStats(); });
+  $("limPlus").addEventListener("click", function () { db.limit = Math.min(50, (db.limit || 12) + 1); save(); renderStats(); });
+  $("reset").addEventListener("click", function () { $("confirm").hidden = false; });
+  $("no").addEventListener("click", function () { $("confirm").hidden = true; });
+  $("yes").addEventListener("click", function () {
+    var lim = db.limit || 12;
+    db = blank(); db.limit = lim; rollDay();
+    saveNow();
+    $("confirm").hidden = true;
+    renderStats();
+    drawStudy();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (tab !== "study" || e.ctrlKey || e.metaKey || e.altKey) return;
+    var tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    var k = e.key.toLowerCase();
+    if (k === " " || k === "enter") { e.preventDefault(); if (!revealed) reveal(); else answer("good"); return; }
+    if (!revealed) return;
+    if (k === "1") answer("again");
+    else if (k === "2") answer("hard");
+    else if (k === "3") answer("good");
+    else if (k === "4") answer("easy");
+    else if (k === "k") answer("known");
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) saveNow(); else if (db && tab === "study") drawStudy();
+  });
+  window.addEventListener("pagehide", saveNow);
+
+  // ---- Старт ----
+  function init() {
+    initTheme();
+    db = loadDb();
+    rollDay();
+    $("build").textContent = BUILD;
+
+    if (tg) {
+      try { tg.ready(); tg.expand(); } catch (e) {}
+      try {
+        if (tg.BackButton) { tg.BackButton.show(); tg.BackButton.onClick(function () { location.href = "index.html"; }); }
+      } catch (e) {}
+      try { if (tg.onEvent) tg.onEvent("themeChanged", function () { var s = null; try { s = localStorage.getItem(THEME_KEY); } catch (e) {} if (!s) applyTheme(sysTheme(), false); }); } catch (e) {}
+    }
+
+    fetch("assets/words5k.json")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) {
+        WORDS = j.w || [];
+        POS = j.pos || {};
+        $("q").disabled = false;
+        showTab("study");
+      })
+      .catch(function (e) {
+        $("word").textContent = "Словарь не загрузился";
+        $("pos").textContent = String(e && e.message || e);
+        $("dayLine").textContent = "Проверь соединение и перезагрузи страницу";
+      });
+  }
+  init();
+})();
+</script>
+</body>
+</html>

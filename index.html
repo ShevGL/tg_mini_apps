@@ -109,6 +109,7 @@
   <button id="refresh" type="button">Обновить</button>
   <button id="play" type="button">Сыграть</button>
   <button id="rogue" type="button">Рогалик</button>
+  <button id="words" type="button">Слова</button>
 </main>
 <script>
 (function () {
@@ -408,6 +409,7 @@
   $("refresh").addEventListener("click", refreshAll);
   $("play").addEventListener("click", () => { location.href = "shake.html"; });
   $("rogue").addEventListener("click", () => { location.href = "rogue.html"; });
+  $("words").addEventListener("click", () => { location.href = "words.html"; });
 
   const tg = window.Telegram && window.Telegram.WebApp;
   if (tg) {
