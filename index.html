@@ -84,6 +84,8 @@
     margin-top: 12px; cursor: pointer;
   }
   button:active, button[disabled] { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--tg-text); }
+  .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+  .row3 button { margin-top: 0; padding: 12px 4px; font-size: 12px; letter-spacing: .5px; }
   button[disabled] { opacity: .7; }
 
   @media (prefers-reduced-motion: reduce) {
@@ -107,9 +109,11 @@
   <p id="status" class="muted">Telegram…</p>
   <p id="updated" class="muted">Ещё не обновлялось</p>
   <button id="refresh" type="button">Обновить</button>
-  <button id="play" type="button">Сыграть</button>
-  <button id="rogue" type="button">Рогалик</button>
-  <button id="words" type="button">Слова</button>
+  <div class="row3">
+    <button id="play" type="button">Сыграть</button>
+    <button id="rogue" type="button">Рогалик</button>
+    <button id="words" type="button">Слова</button>
+  </div>
 </main>
 <script>
 (function () {
@@ -421,7 +425,7 @@
     $("status").textContent = "Открыто вне Telegram";
   }
   // Метка сборки: по ней видно, свежая ли версия открылась (кэш Telegram иначе не отличить).
-  const BUILD = "v6.16-21:25";
+  const BUILD = "v6.17-17:35";
   $("status").textContent += " · " + BUILD;
 
   // ---- пиксельные элементы в заголовке: луна / солнце ----
